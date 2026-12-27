@@ -1,0 +1,77 @@
+<div
+  id="training-job-panel"
+  class="stack"
+  {% if job.is_active %}
+    hx-get="{% url 'training_job_partial' job_id=job.id %}"
+    hx-trigger="every 2s"
+    hx-swap="outerHTML"
+  {% endif %}
+>
+  <section class="card">
+    <div class="row-between">
+      <div class="row-gap">
+        <h2 style="margin: 0;">Status</h2>
+        <span class="badge badge-{{ job.status }}">{{ job.status }}</span>
+        {% if job.elapsed_seconds is not None %}
+          <span class="muted mono">{{ job.elapsed_seconds }}s</span>
+        {% endif %}
+      </div>
+      {% if job.checkpoint_url %}
+        <a class="btn btn-sm" href="{{ job.checkpoint_url }}" download>Download Trained Policy (.pt)</a>
+      {% endif %}
+    </div>
+
+    {% if job.exported_checkpoint_path %}
+      <div class="dag-bar mono">
+        Saved checkpoint (.pt): {{ job.exported_checkpoint_path }}
+      </div>
+    {% endif %}
+
+    {% if job.display_summary %}
+      <div class="kv-grid">
+        {% for key, val in job.display_summary %}
+          <div class="kv-item">
+            <div class="kv-key">{{ key }}</div>
+            <div class="kv-val mono">{{ val }}</div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if job.artifact_urls %}
+      <div class="row-gap" style="margin-top: 0.85rem;">
+        {% for name, url in job.artifact_urls.items %}
+          <a class="btn btn-secondary btn-sm" href="{{ url }}" target="_blank" rel="noopener">
+            Artifact: {{ name }}
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if job.error %}
+      <pre class="error-box">{{ job.error }}</pre>
+    {% endif %}
+  </section>
+
+  {% if job.artifact_urls.eval_mp4 or job.artifact_urls.convergence_png %}
+    <section class="grid-2">
+      {% if job.artifact_urls.eval_mp4 %}
+        <div class="card">
+          <h2>3-Panel MuJoCo Eval Rollout</h2>
+          <p class="muted" style="margin-top: 0;">Video + WiLoR | Retargeted FK Reference | SuperMimic Policy</p>
+          <video class="player" controls preload="metadata" src="{{ job.artifact_urls.eval_mp4 }}"></video>
+        </div>
+      {% endif %}
+      {% if job.artifact_urls.convergence_png %}
+        <div class="card">
+          <h2>Training Convergence</h2>
+          <img
+            src="{{ job.artifact_urls.convergence_png }}"
+            alt="SuperMimic convergence curves"
+            style="width: 100%; border-radius: 10px; border: 1px solid var(--border);"
+          >
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>

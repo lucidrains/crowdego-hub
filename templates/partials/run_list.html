@@ -1,0 +1,115 @@
+<div
+  id="runs-panel"
+  class="stack"
+  {% if has_active_runs %}
+    hx-get="{% url 'video_runs_partial' video_id=video.id %}"
+    hx-trigger="every 2s"
+    hx-swap="outerHTML"
+  {% endif %}
+>
+  {% for run in runs %}
+    <article class="proc-card">
+      <div class="row-between">
+        <div class="row-gap">
+          <strong>{{ run.processor }}</strong>
+          <span class="badge badge-{{ run.kind }}">{{ run.kind }}</span>
+          <span class="badge badge-{{ run.status }}">{{ run.status }}</span>
+        </div>
+        <div class="row-gap muted mono">
+          <span>queue={{ run.queue }}</span>
+          {% if run.processor_version %}<span>v={{ run.processor_version }}</span>{% endif %}
+          {% if run.procrastinate_job_id %}<span>job=#{{ run.procrastinate_job_id }}</span>{% endif %}
+          {% if run.elapsed_seconds is not None %}<span>{{ run.elapsed_seconds }}s</span>{% endif %}
+        </div>
+      </div>
+
+      {% if run.display_summary %}
+        <div class="kv-grid">
+          {% for key, val in run.display_summary %}
+            <div class="kv-item">
+              <div class="kv-key">{{ key }}</div>
+              <div class="kv-val mono">{{ val }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if run.artifact_urls %}
+        <div class="row-gap" style="margin-top: 0.35rem;">
+          {% for name, url in run.artifact_urls.items %}
+            <a class="btn btn-secondary btn-sm" href="{{ url }}" target="_blank" rel="noopener">
+              Artifact: {{ name }}
+            </a>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if run.error %}
+        <pre class="error-box">{{ run.error }}</pre>
+      {% endif %}
+    </article>
+  {% empty %}
+    <p class="muted">No processing runs recorded for this video yet.</p>
+  {% endfor %}
+</div>
+
+{% if oob_swap %}
+  <span id="screening-badges" class="row-gap" hx-swap-oob="true">
+    {% if video.has_hands is True %}
+      <span class="badge badge-succeeded">hands detected</span>
+    {% elif video.has_hands is False %}
+      <span class="badge badge-failed">no hands</span>
+    {% endif %}
+    {% if video.is_egocentric is True %}
+      <span class="badge badge-symbolic">egocentric ({% if video.egocentric_score is not None %}{{ video.egocentric_score|floatformat:2 }}{% endif %})</span>
+    {% elif video.is_egocentric is False and video.has_hands is True %}
+      <span class="badge badge-queued">non-egocentric ({% if video.egocentric_score is not None %}{{ video.egocentric_score|floatformat:2 }}{% endif %})</span>
+    {% endif %}
+  </span>
+{% endif %}
+
+{% if oob_swap and overlay_url %}
+  <div id="overlay-panel" class="card" hx-swap-oob="true">
+    <div class="row-between" style="margin-bottom: 0.65rem;">
+      <h2 style="margin: 0;">WiLoR ViT-H Hand Overlay</h2>
+      {% if keypoints_url %}
+        <a class="btn btn-secondary btn-sm" href="{{ keypoints_url }}" download>Download 3D Keypoints (.npz)</a>
+      {% endif %}
+    </div>
+    <video class="player" controls preload="metadata" src="{{ overlay_url }}"></video>
+  </div>
+{% endif %}
+
+{% if oob_swap and policy_run and policy_run.artifact_urls.policy_pt %}
+  <section id="policy-panel" class="card" hx-swap-oob="true">
+    <div class="row-between" style="margin-bottom: 0.65rem;">
+      <div>
+        <h2 style="margin: 0;">SuperMimic Hand Policy</h2>
+        <span class="muted">Differentiable FK retargeting + world-model policy training (.pt)</span>
+      </div>
+      <div class="row-gap">
+        <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Customize Hand Assets</a>
+        <a class="btn btn-sm" href="{{ policy_run.artifact_urls.policy_pt }}" download>Download Policy (.pt)</a>
+      </div>
+    </div>
+    {% if policy_run.summary.saved_pt_path %}
+      <div class="dag-bar mono" style="margin-top: 0; margin-bottom: 0.85rem;">
+        Saved .pt: {{ policy_run.summary.saved_pt_path }}
+      </div>
+    {% endif %}
+    <div class="grid-2">
+      {% if policy_run.artifact_urls.eval_mp4 %}
+        <div>
+          <h3>3-Panel Policy Rollout (Video | FK Ref | SuperMimic)</h3>
+          <video class="player" controls preload="metadata" src="{{ policy_run.artifact_urls.eval_mp4 }}"></video>
+        </div>
+      {% endif %}
+      {% if policy_run.artifact_urls.convergence_png %}
+        <div>
+          <h3>Training Convergence</h3>
+          <img src="{{ policy_run.artifact_urls.convergence_png }}" alt="SuperMimic convergence" style="width: 100%; border-radius: 10px; border: 1px solid var(--border);">
+        </div>
+      {% endif %}
+    </div>
+  </section>
+{% endif %}

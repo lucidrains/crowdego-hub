@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ job.display_name }} — SuperMimic Training{% endblock %}
+
+{% block content %}
+<div class="stack">
+  <div class="row-between">
+    <div>
+      <a href="{% url 'training_hub' %}" class="muted">&larr; Back to policy training</a>
+      <h1 style="margin-top: 0.3rem;">{{ job.display_name }}</h1>
+      <div class="row-gap muted mono">
+        <span class="badge badge-neural">{{ job.hand_asset.name }} ({{ job.hand_asset.slug }})</span>
+        <span>{{ videos|length }} video(s)</span>
+        <span>queue={{ job.queue }}</span>
+        {% if job.procrastinate_job_id %}<span>job=#{{ job.procrastinate_job_id }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="row-gap">
+      <a class="btn btn-secondary btn-sm" href="{% url 'api_training_detail' job_id=job.id %}">JSON API</a>
+      {% if job.checkpoint_url %}
+        <a class="btn btn-sm" href="{{ job.checkpoint_url }}" download>Download Policy (.pt)</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% include "partials/training_job_panel.html" %}
+
+  <section class="card">
+    <h2>Source Demonstration Videos</h2>
+    <div class="row-gap">
+      {% for video in videos %}
+        <a class="btn btn-secondary btn-sm" href="{% url 'video_detail' video_id=video.id %}">
+          {{ video.display_title }} ({{ video.original_filename }})
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

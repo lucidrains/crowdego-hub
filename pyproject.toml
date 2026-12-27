@@ -4,13 +4,19 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.1.1",
+    "imageio>=2.36.0",
+    "imageio-ffmpeg>=0.6.0",
     "nimporter-plus>=0.0.9",
-    "psycopg[binary]>=3.3.5",
+    "numpy>=2.0.0",
+    "pillow>=11.0.0",
+    "procrastinate[django]>=3.12.0",
+    "psycopg[binary,pool]>=3.3.5",
     "setuptools>=84.0.0",
 ]
 
 [tool.uv]
 package = false
+default-groups = ["dev", "ml"]
 
 [tool.ruff]
 target-version = "py312"
@@ -18,9 +24,31 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
+[tool.ruff.lint.per-file-ignores]
+"*/migrations/*.py" = ["E501"]
+
 [tool.mypy]
 plugins = ["mypy_django_plugin.main"]
 exclude = ['^\.venv/', '^mobile/']
+
+[[tool.mypy.overrides]]
+module = [
+    "cv2.*",
+    "einops.*",
+    "einx.*",
+    "ema_pytorch.*",
+    "huggingface_hub.*",
+    "imageio.*",
+    "memmap_replay_buffer.*",
+    "mujoco.*",
+    "procrastinate.*",
+    "supermimic_pytorch.*",
+    "torch.*",
+    "torch_einops_utils.*",
+    "ultralytics.*",
+    "x_mlps_pytorch.*",
+]
+ignore_missing_imports = true
 
 [tool.django-stubs]
 django_settings_module = "config.settings"
@@ -30,4 +58,18 @@ dev = [
     "django-stubs>=6.1.1",
     "mypy>=2.3.1",
     "ruff>=0.16.8",
+]
+ml = [
+    "dill>=0.3.8",
+    "einops>=0.8.2",
+    "einx>=0.4.0",
+    "ema-pytorch>=0.8.3",
+    "huggingface-hub>=0.27.0",
+    "memmap-replay-buffer>=0.3.0",
+    "mujoco>=3.2.0",
+    "supermimic-pytorch>=0.5.2",
+    "torch>=2.5.0",
+    "torch-einops-utils>=0.2.10",
+    "ultralytics>=8.3.0",
+    "x-mlps-pytorch>=0.7.0",
 ]

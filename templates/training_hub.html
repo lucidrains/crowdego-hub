@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Train SuperMimic Policy — Crowdego Hub{% endblock %}
+
+{% block content %}
+<div class="stack">
+  <section class="card">
+    <div class="row-between">
+      <div>
+        <h1>SuperMimic Hand Policy Training</h1>
+        <p class="muted" style="margin: 0;">
+          Select one or more processed videos (with WiLoR 3D MANO keypoints), point to any customizable
+          hand asset, and train a MuJoCo tracking policy on Procrastinate to produce a <code>.pt</code> checkpoint.
+        </p>
+      </div>
+      <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Manage Hand Assets</a>
+    </div>
+
+    {% if error %}
+      <div class="alert-error" role="alert" style="margin-top: 0.9rem;">{{ error }}</div>
+    {% endif %}
+
+    <form action="{% url 'training_hub' %}" method="post" class="stack" style="margin-top: 1rem;">
+      {% csrf_token %}
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="id_hand_asset">Target hand asset</label>
+          <select id="id_hand_asset" name="hand_asset">
+            {% for asset in hand_assets %}
+              <option value="{{ asset.slug }}" {% if request.GET.hand_asset == asset.slug %}selected{% endif %}>
+                {{ asset.name }} ({{ asset.slug }}) — {{ asset.asset_format }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="id_job_name">Training job name (optional)</label>
+          <input id="id_job_name" name="name" type="text" placeholder="e.g. RUKA-v2 kitchen grasp policy">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Select demonstration videos (videos with succeeded <code>wilor_hands</code> are ready)</label>
+        <div class="proc-list">
+          {% for video in videos %}
+            <label class="proc-card" style="cursor: pointer;">
+              <div class="proc-header">
+                <span class="proc-toggle">
+                  <input
+                    type="checkbox"
+                    name="video_ids"
+                    value="{{ video.id }}"
+                    {% if video.id in ready_video_ids and forloop.first %}checked{% endif %}
+                  >
+                  <span>{{ video.display_title }}</span>
+                </span>
+                {% if video.id in ready_video_ids %}
+                  <span class="badge badge-succeeded">WiLoR ready</span>
+                {% else %}
+                  <span class="badge badge-skipped">no WiLoR</span>
+                {% endif %}
+              </div>
+              <div class="row-gap muted mono">
+                {% if video.has_hands is True %}<span class="badge badge-succeeded">hands</span>{% endif %}
+                {% if video.is_egocentric is True %}<span class="badge badge-symbolic">ego</span>{% endif %}
+                {% if video.duration_seconds %}<span>{{ video.duration_seconds|floatformat:1 }}s</span>{% endif %}
+                <span>{{ video.original_filename }}</span>
+              </div>
+            </label>
+          {% empty %}
+            <p class="muted">No videos uploaded yet. <a href="{% url 'home' %}">Upload a video first</a>.</p>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="grid-2" style="gap: 0.65rem;">
+          <div class="field">
+            <label for="id_hand_side">Hand side</label>
+            <select id="id_hand_side" name="hand_side">
+              <option value="auto" selected>auto (most detected)</option>
+              <option value="right">right</option>
+              <option value="left">left</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_device">Device</label>
+            <select id="id_device" name="device">
+              <option value="auto" selected>auto</option>
+              <option value="cpu">cpu</option>
+              <option value="mps">mps</option>
+              <option value="cuda">cuda</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2" style="gap: 0.65rem;">
+          <div class="field">
+            <label for="id_retarget_steps">FK retarget steps</label>
+            <input id="id_retarget_steps" name="retarget_steps" type="number" min="10" max="1000" value="200">
+          </div>
+          <div class="field">
+            <label for="id_num_iterations">Training iterations</label>
+            <input id="id_num_iterations" name="num_iterations" type="number" min="1" max="500" value="32">
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="grid-2" style="gap: 0.65rem;">
+          <div class="field">
+            <label for="id_warmup_steps">Warmup env steps</label>
+            <input id="id_warmup_steps" name="warmup_steps" type="number" min="8" max="512" value="96">
+          </div>
+          <div class="field">
+            <label for="id_warmup_wm_updates">Warmup WM updates</label>
+            <input id="id_warmup_wm_updates" name="warmup_wm_updates" type="number" min="5" max="1000" value="240">
+          </div>
+        </div>
+        <div class="field">
+          <label for="id_save_dir">Checkpoint (.pt) export directory (optional)</label>
+          <input
+            id="id_save_dir"
+            name="save_dir"
+            type="text"
+            placeholder="Default: {{ default_policies_dir }}"
+          >
+        </div>
+      </div>
+
+      <div class="row-between">
+        <span class="muted">
+          Always persisted under <code>media/policies/&lt;job_id&gt;/</code> for download, plus optional copy to export dir.
+        </span>
+        <button type="submit">Enqueue SuperMimic Training</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Recent Policy Training Jobs</h2>
+    <div class="stack">
+      {% for job in jobs %}
+        <article class="proc-card">
+          <div class="row-between">
+            <div class="row-gap">
+              <a href="{% url 'training_job_detail' job_id=job.id %}"><strong>{{ job.display_name }}</strong></a>
+              <span class="badge badge-neural">{{ job.hand_asset.slug }}</span>
+              <span class="badge badge-{{ job.status }}">{{ job.status }}</span>
+            </div>
+            <div class="row-gap muted mono">
+              {% if job.procrastinate_job_id %}<span>job=#{{ job.procrastinate_job_id }}</span>{% endif %}
+              {% if job.elapsed_seconds is not None %}<span>{{ job.elapsed_seconds }}s</span>{% endif %}
+              {% if job.checkpoint_url %}
+                <a class="btn btn-sm" href="{{ job.checkpoint_url }}" download>Download .pt</a>
+              {% endif %}
+            </div>
+          </div>
+          {% if job.exported_checkpoint_path %}
+            <div class="muted mono">Saved .pt: {{ job.exported_checkpoint_path }}</div>
+          {% endif %}
+        </article>
+      {% empty %}
+        <p class="muted">No SuperMimic training jobs queued yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

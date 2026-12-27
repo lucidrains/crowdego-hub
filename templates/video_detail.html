@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}{{ video.display_title }} — Crowdego Hub{% endblock %}
+
+{% block content %}
+<div class="stack">
+  <div class="row-between">
+    <div>
+      <a href="{% url 'home' %}" class="muted">&larr; Back to demonstrations</a>
+      <h1 style="margin-top: 0.3rem;">{{ video.display_title }}</h1>
+      <div class="row-gap muted mono">
+        <span>{{ video.original_filename }}</span>
+        {% if video.task_label %}
+          <span class="badge badge-skipped">{{ video.task_label }}</span>
+        {% endif %}
+        <span id="screening-badges" class="row-gap">
+          {% if video.has_hands is True %}
+            <span class="badge badge-succeeded">hands detected</span>
+          {% elif video.has_hands is False %}
+            <span class="badge badge-failed">no hands</span>
+          {% endif %}
+          {% if video.is_egocentric is True %}
+            <span class="badge badge-symbolic">egocentric ({% if video.egocentric_score is not None %}{{ video.egocentric_score|floatformat:2 }}{% endif %})</span>
+          {% elif video.is_egocentric is False and video.has_hands is True %}
+            <span class="badge badge-queued">non-egocentric ({% if video.egocentric_score is not None %}{{ video.egocentric_score|floatformat:2 }}{% endif %})</span>
+          {% endif %}
+        </span>
+        {% if video.resolution_label %}<span>{{ video.resolution_label }}</span>{% endif %}
+        {% if video.fps %}<span>{{ video.fps|floatformat:1 }} fps</span>{% endif %}
+        {% if video.duration_seconds %}<span>{{ video.duration_seconds|floatformat:2 }}s</span>{% endif %}
+        {% if video.frame_count %}<span>{{ video.frame_count }} frames</span>{% endif %}
+      </div>
+    </div>
+    <div class="row-gap">
+      <a class="btn btn-secondary btn-sm" href="{% url 'api_video_detail' video_id=video.id %}">JSON API</a>
+      {% if video.file %}
+        <a class="btn btn-secondary btn-sm" href="{{ video.file.url }}" download>Download Source</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>Source Video</h2>
+      {% if video.file %}
+        <video class="player" controls preload="metadata" src="{{ video.file.url }}"></video>
+      {% else %}
+        <p class="muted">No source video file attached.</p>
+      {% endif %}
+    </div>
+
+    <div id="overlay-panel" class="card">
+      <div class="row-between" style="margin-bottom: 0.65rem;">
+        <h2 style="margin: 0;">WiLoR ViT-H Hand Overlay</h2>
+        {% if keypoints_url %}
+          <a class="btn btn-secondary btn-sm" href="{{ keypoints_url }}" download>Download 3D Keypoints (.npz)</a>
+        {% endif %}
+      </div>
+      {% if overlay_url %}
+        <video class="player" controls preload="metadata" src="{{ overlay_url }}"></video>
+      {% else %}
+        <p class="muted">
+          Overlay video appears here automatically once the <code>wilor_hands</code>
+          neural processor completes.
+        </p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section id="policy-panel" class="card">
+    <div class="row-between" style="margin-bottom: 0.65rem;">
+      <div>
+        <h2 style="margin: 0;">SuperMimic Hand Policy</h2>
+        <span class="muted">Differentiable FK retargeting + world-model policy training (.pt)</span>
+      </div>
+      <div class="row-gap">
+        <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Customize Hand Assets</a>
+        {% if policy_run and policy_run.artifact_urls.policy_pt %}
+          <a class="btn btn-sm" href="{{ policy_run.artifact_urls.policy_pt }}" download>Download Policy (.pt)</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if policy_run %}
+      {% if policy_run.summary.saved_pt_path %}
+        <div class="dag-bar mono" style="margin-top: 0; margin-bottom: 0.85rem;">
+          Saved .pt: {{ policy_run.summary.saved_pt_path }}
+        </div>
+      {% endif %}
+      <div class="grid-2">
+        {% if policy_run.artifact_urls.eval_mp4 %}
+          <div>
+            <h3>3-Panel Policy Rollout (Video | FK Ref | SuperMimic)</h3>
+            <video class="player" controls preload="metadata" src="{{ policy_run.artifact_urls.eval_mp4 }}"></video>
+          </div>
+        {% endif %}
+        {% if policy_run.artifact_urls.convergence_png %}
+          <div>
+            <h3>Training Convergence</h3>
+            <img src="{{ policy_run.artifact_urls.convergence_png }}" alt="SuperMimic convergence" style="width: 100%; border-radius: 10px; border: 1px solid var(--border);">
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <p class="muted" style="margin-top: 0;">
+        No SuperMimic policy trained on this video yet. Pick a robot hand asset below (or configure a custom URDF/MJCF under <a href="{% url 'hand_assets' %}">Hand Assets</a>) and start training.
+      </p>
+    {% endif %}
+
+    <form
+      action="{% url 'training_hub' %}"
+      method="post"
+      class="grid-2"
+      style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); align-items: end;"
+    >
+      {% csrf_token %}
+      <input type="hidden" name="video_ids" value="{{ video.id }}">
+      <input type="hidden" name="name" value="{{ video.display_title }} policy">
+      <div class="field">
+        <label for="quick_hand_asset">Target hand asset</label>
+        <select id="quick_hand_asset" name="hand_asset">
+          {% for asset in hand_assets %}
+            <option value="{{ asset.slug }}">{{ asset.name }} ({{ asset.slug }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="grid-2" style="gap: 0.65rem;">
+        <div class="field">
+          <label for="quick_iters">Iterations</label>
+          <input id="quick_iters" name="num_iterations" type="number" min="1" max="500" value="20">
+        </div>
+        <div class="field">
+          <label for="quick_save_dir">Optional export dir for .pt</label>
+          <input id="quick_save_dir" name="save_dir" type="text" placeholder="Default: media/policies/">
+        </div>
+      </div>
+      <div>
+        <button type="submit">Train SuperMimic Policy &amp; Save .pt</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="row-between" style="margin-bottom: 0.75rem;">
+      <h2 style="margin: 0;">Processing Runs (Procrastinate DAG)</h2>
+      <span class="muted">Live status via HTMX</span>
+    </div>
+    {% include "partials/run_list.html" %}
+  </section>
+
+  <section class="card">
+    <h2>Run Additional or Re-run Processors</h2>
+    <p class="muted" style="margin-bottom: 0.85rem;">
+      Dispatch any registered symbolic or neural processor on this video.
+      Downstream symbolic stages automatically reuse existing succeeded upstream outputs unless re-selected.
+    </p>
+    <div class="proc-list">
+      {% for proc in processors %}
+        <form
+          action="{% url 'enqueue_video_runs' video_id=video.id %}"
+          method="post"
+          hx-post="{% url 'enqueue_video_runs' video_id=video.id %}"
+          hx-target="#runs-panel"
+          hx-swap="outerHTML"
+          class="proc-card"
+        >
+          {% csrf_token %}
+          <input type="hidden" name="processors" value="{{ proc.slug }}">
+          <div class="proc-header">
+            <strong>{{ proc.display_name }}</strong>
+            <span class="badge badge-{{ proc.kind }}">{{ proc.kind }}</span>
+          </div>
+          <p class="muted" style="margin: 0; font-size: 0.82rem;">{{ proc.description }}</p>
+          <div class="row-between" style="margin-top: auto;">
+            <span class="muted mono">queue: {{ proc.queue }}</span>
+            <button type="submit" class="btn-secondary btn-sm">Enqueue {{ proc.slug }}</button>
+          </div>
+        </form>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

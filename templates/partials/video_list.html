@@ -1,0 +1,104 @@
+<div
+  id="video-list"
+  {% if has_active_runs %}
+    hx-get="{% url 'video_list_partial' %}?filter={{ active_filter|default:'all' }}"
+    hx-trigger="every 3s"
+    hx-swap="outerHTML"
+  {% endif %}
+>
+  <div class="row-between" style="margin-bottom: 0.85rem;">
+    <h2 style="margin: 0;">Recent Demonstrations</h2>
+    <div class="row-gap">
+      <a
+        class="btn btn-sm {% if active_filter != 'all' %}btn-secondary{% endif %}"
+        href="{% url 'home' %}?filter=all"
+        hx-get="{% url 'video_list_partial' %}?filter=all"
+        hx-target="#video-list"
+        hx-swap="outerHTML"
+      >All</a>
+      <a
+        class="btn btn-sm {% if active_filter != 'has_hands' %}btn-secondary{% endif %}"
+        href="{% url 'home' %}?filter=has_hands"
+        hx-get="{% url 'video_list_partial' %}?filter=has_hands"
+        hx-target="#video-list"
+        hx-swap="outerHTML"
+      >Has Hands</a>
+      <a
+        class="btn btn-sm {% if active_filter != 'egocentric' %}btn-secondary{% endif %}"
+        href="{% url 'home' %}?filter=egocentric"
+        hx-get="{% url 'video_list_partial' %}?filter=egocentric"
+        hx-target="#video-list"
+        hx-swap="outerHTML"
+      >Egocentric</a>
+      <a
+        class="btn btn-sm {% if active_filter != 'non_egocentric' %}btn-secondary{% endif %}"
+        href="{% url 'home' %}?filter=non_egocentric"
+        hx-get="{% url 'video_list_partial' %}?filter=non_egocentric"
+        hx-target="#video-list"
+        hx-swap="outerHTML"
+      >Non-Egocentric</a>
+      <a
+        class="btn btn-sm {% if active_filter != 'no_hands' %}btn-secondary{% endif %}"
+        href="{% url 'home' %}?filter=no_hands"
+        hx-get="{% url 'video_list_partial' %}?filter=no_hands"
+        hx-target="#video-list"
+        hx-swap="outerHTML"
+      >No Hands</a>
+    </div>
+  </div>
+
+  {% if videos %}
+    <div class="video-grid">
+      {% for video in videos %}
+        <article class="video-card">
+          <a href="{% url 'video_detail' video_id=video.id %}">
+            {% if video.thumbnail %}
+              <img class="video-thumb" src="{{ video.thumbnail.url }}" alt="{{ video.display_title }}">
+            {% else %}
+              <div class="video-thumb">No thumbnail yet</div>
+            {% endif %}
+          </a>
+          <div class="video-card-body">
+            <div class="row-between">
+              <a href="{% url 'video_detail' video_id=video.id %}">
+                <strong>{{ video.display_title }}</strong>
+              </a>
+              {% if video.task_label %}
+                <span class="badge badge-skipped">{{ video.task_label }}</span>
+              {% endif %}
+            </div>
+            <div class="run-pills">
+              {% if video.has_hands is True %}
+                <span class="badge badge-succeeded">hands</span>
+              {% elif video.has_hands is False %}
+                <span class="badge badge-failed">no hands</span>
+              {% endif %}
+              {% if video.is_egocentric is True %}
+                <span class="badge badge-symbolic">egocentric{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}</span>
+              {% elif video.is_egocentric is False and video.has_hands is True %}
+                <span class="badge badge-queued">non-egocentric{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}</span>
+              {% endif %}
+            </div>
+            <div class="muted mono">
+              {% if video.resolution_label %}{{ video.resolution_label }}{% endif %}
+              {% if video.fps %} · {{ video.fps|floatformat:1 }} fps{% endif %}
+              {% if video.duration_seconds %} · {{ video.duration_seconds|floatformat:1 }}s{% endif %}
+              {% if not video.resolution_label %}{{ video.original_filename }}{% endif %}
+            </div>
+            <div class="run-pills">
+              {% for run in video.runs.all %}
+                <span class="badge badge-{{ run.status }}" title="{{ run.kind }} · queue={{ run.queue }}">
+                  {{ run.processor }}: {{ run.status }}
+                </span>
+              {% empty %}
+                <span class="muted">No runs queued</span>
+              {% endfor %}
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">No videos match this filter yet.</p>
+  {% endif %}
+</div>

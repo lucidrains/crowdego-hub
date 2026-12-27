@@ -41,20 +41,37 @@ makemigrations *args:
 shell:
     uv run python manage.py shell
 
-[doc('Run Django and the asset watcher together')]
+[doc('Run Django, Procrastinate worker, and asset watcher together')]
 [group('web')]
 dev: db migrate
     #!/usr/bin/env bash
     set -euo pipefail
     bun run dev &
     assets=$!
-    trap 'kill $assets 2>/dev/null || true' EXIT
+    uv run python manage.py procrastinate worker --concurrency=1 &
+    worker=$!
+    trap 'kill $assets $worker 2>/dev/null || true' EXIT
     uv run python manage.py runserver
 
 [doc('Run the Django development server')]
 [group('web')]
 web:
     uv run python manage.py runserver
+
+[doc('Run Procrastinate worker across all queues (single concurrency)')]
+[group('worker')]
+worker *args:
+    uv run python manage.py procrastinate worker --concurrency=1 {{ args }}
+
+[doc('Run dedicated GPU/MPS neural queue worker (WiLoR ViT-H, etc.)')]
+[group('worker')]
+worker-neural *args:
+    uv run python manage.py procrastinate worker --queues=neural --concurrency=1 {{ args }}
+
+[doc('Run dedicated CPU/Nim symbolic queue worker')]
+[group('worker')]
+worker-symbolic *args:
+    uv run python manage.py procrastinate worker --queues=symbolic --concurrency=4 {{ args }}
 
 [doc('Build frontend assets')]
 [group('web')]

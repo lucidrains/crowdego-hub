@@ -220,3 +220,4 @@ __marimo__/
 node_modules/
 static/dist/
 staticfiles/
+media/
