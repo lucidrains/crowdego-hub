@@ -30,6 +30,7 @@ class VideoClipSource:
     video_path: Path
     wilor_npz_path: Path
     frame_stride: int = 1
+    task_label: str = ''
 
 @dataclass(slots = True)
 class RetargetedClip:
@@ -44,6 +45,7 @@ class RetargetedClip:
     detected: np.ndarray
     fps: float
     mean_bone_cos: float
+    task_label: str = ''
 
     @property
     def num_frames(self) -> int:
@@ -61,7 +63,8 @@ class RetargetedClip:
             bboxes = self.bboxes[start:end].copy(),
             detected = self.detected[start:end].copy(),
             fps = self.fps,
-            mean_bone_cos = self.mean_bone_cos
+            mean_bone_cos = self.mean_bone_cos,
+            task_label = self.task_label
         )
 
 @dataclass(frozen = True, slots = True)
@@ -1240,7 +1243,8 @@ def train_supermimic_policy(
                 bboxes = bboxes,
                 detected = detected,
                 fps = sim_fps,
-                mean_bone_cos = float(ret['mean_bone_cos'])
+                mean_bone_cos = float(ret['mean_bone_cos']),
+                task_label = src.task_label
             )
         )
 
@@ -1250,10 +1254,17 @@ def train_supermimic_policy(
         qpos = np.concatenate([c.qpos for c in raw_clips], axis = 0),
         qvel = np.concatenate([c.qvel for c in raw_clips], axis = 0),
         tips = np.concatenate([c.tips for c in raw_clips], axis = 0),
+        kp2d = np.concatenate([c.kp2d for c in raw_clips], axis = 0),
+        source_frames = np.concatenate([c.source_frames for c in raw_clips], axis = 0),
+        bboxes = np.concatenate([c.bboxes for c in raw_clips], axis = 0),
+        detected = np.concatenate([c.detected for c in raw_clips], axis = 0),
         mean_bone_cos = np.array(
             [c.mean_bone_cos for c in raw_clips], dtype = np.float32
         ),
         clip_lengths = np.array([c.num_frames for c in raw_clips], dtype = np.int32),
+        clip_names = np.array([c.name for c in raw_clips], dtype = str),
+        video_paths = np.array([str(c.video_path) for c in raw_clips], dtype = str),
+        task_labels = np.array([c.task_label for c in raw_clips], dtype = str),
         fps = np.array(sim_fps, dtype = np.float32)
     )
 
@@ -1786,3 +1797,113 @@ def train_supermimic_policy(
         eval_video_path = eval_video_path,
         convergence_png_path = convergence_png_path
     )
+
+# checkpoint & retargeted clip loaders for downstream VA distillation
+
+def load_supermimic_checkpoint(
+    checkpoint_path: Path,
+    device: Any
+) -> tuple[dict[str, Any], Any]:
+    import torch
+
+    payload: dict[str, Any] = torch.load(
+        str(checkpoint_path), map_location = device, weights_only = False
+    )
+    nq = int(payload['nq'])
+    nu = int(payload['nu'])
+    actor = build_tracking_actor(
+        2 * nq,
+        nu,
+        nq,
+        obs_window = int(payload.get('obs_window', 2)),
+        action_window = int(payload.get('action_window', 1)),
+        goal_window = int(payload.get('goal_window', 8)),
+        dim_hidden = int(payload.get('actor_dim_hidden', 256)),
+        depth = int(payload.get('actor_depth', 3)),
+        dim_latent = int(payload.get('dim_latent', 0))
+    ).to(device)
+    actor.load_state_dict(payload['actor_state_dict'])
+    actor.eval()
+    return payload, actor
+
+def load_retargeted_clips(
+    retargeted_npz_path: Path,
+    *,
+    fallback_video_paths: Sequence[Path] = (),
+    fallback_task_labels: Sequence[str] = ()
+) -> list[RetargetedClip]:
+    with np.load(str(retargeted_npz_path), allow_pickle = False) as data:
+        qpos_all = np.asarray(data['qpos'], dtype = np.float32)
+        qvel_all = np.asarray(data['qvel'], dtype = np.float32)
+        tips_all = np.asarray(data['tips'], dtype = np.float32)
+        lengths = np.asarray(data['clip_lengths'], dtype = np.int64).reshape(-1)
+        cos_all = np.asarray(data['mean_bone_cos'], dtype = np.float32).reshape(-1)
+        fps = float(np.asarray(data['fps']).reshape(-1)[0])
+
+        total = len(qpos_all)
+        kp2d_all = (
+            np.asarray(data['kp2d'], dtype = np.float32)
+            if 'kp2d' in data.files
+            else np.zeros((total, 21, 2), dtype = np.float32)
+        )
+        src_frames_all = (
+            np.asarray(data['source_frames'], dtype = np.int64)
+            if 'source_frames' in data.files
+            else np.arange(total, dtype = np.int64)
+        )
+        bboxes_all = (
+            np.asarray(data['bboxes'], dtype = np.float32)
+            if 'bboxes' in data.files
+            else np.zeros((total, 4), dtype = np.float32)
+        )
+        detected_all = (
+            np.asarray(data['detected'], dtype = bool)
+            if 'detected' in data.files
+            else np.ones(total, dtype = bool)
+        )
+        names = (
+            [str(x) for x in data['clip_names'].tolist()]
+            if 'clip_names' in data.files
+            else [f'clip_{i}' for i in range(len(lengths))]
+        )
+        video_paths = (
+            [Path(str(x)) for x in data['video_paths'].tolist()]
+            if 'video_paths' in data.files
+            else [
+                fallback_video_paths[i] if i < len(fallback_video_paths) else Path('')
+                for i in range(len(lengths))
+            ]
+        )
+        task_labels = (
+            [str(x) for x in data['task_labels'].tolist()]
+            if 'task_labels' in data.files
+            else [
+                fallback_task_labels[i] if i < len(fallback_task_labels) else ''
+                for i in range(len(lengths))
+            ]
+        )
+
+    clips: list[RetargetedClip] = []
+    offset = 0
+    for idx, length in enumerate(lengths):
+        n = int(length)
+        end = offset + n
+        clips.append(
+            RetargetedClip(
+                name = names[idx] if idx < len(names) else f'clip_{idx}',
+                video_path = video_paths[idx] if idx < len(video_paths) else Path(''),
+                source_frames = src_frames_all[offset:end].copy(),
+                qpos = qpos_all[offset:end].copy(),
+                qvel = qvel_all[offset:end].copy(),
+                tips = tips_all[offset:end].copy(),
+                kp2d = kp2d_all[offset:end].copy(),
+                bboxes = bboxes_all[offset:end].copy(),
+                detected = detected_all[offset:end].copy(),
+                fps = fps,
+                mean_bone_cos = float(cos_all[idx]) if idx < len(cos_all) else 1.0,
+                task_label = task_labels[idx] if idx < len(task_labels) else ''
+            )
+        )
+        offset = end
+
+    return clips

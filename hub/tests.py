@@ -41,6 +41,7 @@ from hub.processors import (
 from hub.processors.egocentric_classify import score_egocentric_signals
 from hub.processors.wilor_vit import WiLoR, map_wilor_state_dict
 from hub.tasks import execute_processing_run, execute_training_job
+from hub.vla_trainer import load_vla_checkpoint
 
 # fixtures
 
@@ -234,7 +235,9 @@ class ProcessorRegistryTests(SimpleTestCase):
             'hand_detect',
             'egocentric_classify',
             'wilor_hands',
-            'hand_kinematics'
+            'hand_kinematics',
+            'supermimic_policy',
+            'vla_policy'
         ):
             self.assertIn(expected, slugs)
 
@@ -242,6 +245,18 @@ class ProcessorRegistryTests(SimpleTestCase):
         self.assertEqual(
             [p.slug for p in resolved],
             ['hand_detect', 'egocentric_classify', 'wilor_hands', 'hand_kinematics']
+        )
+
+        vla_resolved = registry.resolve_execution_order(['vla_policy'])
+        self.assertEqual(
+            [p.slug for p in vla_resolved],
+            [
+                'hand_detect',
+                'egocentric_classify',
+                'wilor_hands',
+                'supermimic_policy',
+                'vla_policy'
+            ]
         )
 
     def test_egocentric_signal_scoring_separates_pov(self) -> None:
@@ -372,7 +387,8 @@ class VideoProcessingFlowTests(TestCase):
                 egocentric_classify = 'symbolic',
                 wilor_hands = 'neural',
                 hand_kinematics = 'symbolic',
-                supermimic_policy = 'neural'
+                supermimic_policy = 'neural',
+                vla_policy = 'neural'
             )
         )
 
@@ -923,3 +939,130 @@ class SuperMimicHandAssetTests(TestCase):
         self.assertIn('policy_pt', policy_run.artifacts)
         self.assertTrue((self.media_dir / policy_run.artifacts['policy_pt']).is_file())
         self.assertTrue(HandAsset.objects.filter(slug = 'mini_two_finger').exists())
+
+        # 3. downstream vla_policy processor path reusing succeeded supermimic_policy
+        vla_enq = self.client.post(
+            reverse('api_enqueue_runs', kwargs = dict(video_id = video.id)),
+            data = json.dumps(
+                dict(
+                    processors = ['vla_policy'],
+                    reuse_succeeded = True,
+                    params = dict(
+                        vla_policy = dict(
+                            device = 'cpu',
+                            obs_source = 'sim_render',
+                            rollouts_per_clip = 2,
+                            dagger_rounds = 1,
+                            action_chunk_len = 4,
+                            num_train_steps = 10,
+                            image_size = 64,
+                            render_eval_video = True
+                        )
+                    )
+                )
+            ),
+            content_type = 'application/json'
+        )
+        self.assertEqual(vla_enq.status_code, 202, vla_enq.content.decode())
+        vla_runs = vla_enq.json()['runs']
+        self.assertEqual(len(vla_runs), 1)
+        self.assertEqual(vla_runs[0]['processor'], 'vla_policy')
+
+        vla_summary = execute_processing_run(vla_runs[0]['id'])
+        self.assertEqual(vla_summary['hand_asset'], 'mini_two_finger')
+        vla_run = ProcessingRun.objects.get(pk = vla_runs[0]['id'])
+        self.assertEqual(vla_run.status, RunStatus.SUCCEEDED)
+        self.assertIn('vla_policy_pt', vla_run.artifacts)
+        self.assertIn('sim_rollouts_npz', vla_run.artifacts)
+        self.assertIn('vla_eval_mp4', vla_run.artifacts)
+
+        with np.load(
+            self.media_dir / vla_run.artifacts['sim_rollouts_npz'], allow_pickle = False
+        ) as rollouts_data:
+            for key in ('qpos', 'qvel', 'states', 'actions', 'actions_ctrl', 'mean'):
+                self.assertIn(key, rollouts_data.files)
+            self.assertEqual(rollouts_data['qpos'].shape[-1], 4)
+            self.assertEqual(rollouts_data['qvel'].shape[-1], 4)
+            self.assertEqual(rollouts_data['actions_ctrl'].shape[-1], 4)
+
+        vla_pt = self.media_dir / vla_run.artifacts['vla_policy_pt']
+        self.assertTrue(vla_pt.is_file())
+        vla_payload, vla_model = load_vla_checkpoint(vla_pt, device = 'cpu')
+        self.assertEqual(vla_payload['format'], 'crowdego_pizero_vla_v1')
+        self.assertEqual(vla_payload['model_family'], 'lucidrains/pi-zero-pytorch')
+        self.assertEqual(vla_payload['nq'], 4)
+        self.assertEqual(vla_payload['nu'], 4)
+        with torch.no_grad():
+            sample_out = vla_model.sample(
+                torch.zeros((1, 3, 64, 64)),
+                torch.ones((1, 1), dtype = torch.long),
+                torch.zeros((1, int(vla_payload['dim_joint_state']))),
+                trajectory_length = int(vla_payload['action_chunk_len']),
+                steps = 2
+            )
+        self.assertEqual(tuple(sample_out.shape), (1, 4, 4))
+        self.assertTrue(torch.isfinite(sample_out).all())
+
+        # 4. combined multi-video TrainingJob with train_vla=True
+        combo_resp = self.client.post(
+            reverse('api_trainings'),
+            data = json.dumps(
+                dict(
+                    name = 'Mini RL + PiZero VLA',
+                    hand_asset = 'mini_two_finger',
+                    video_ids = [str(video.id)],
+                    params = dict(
+                        device = 'cpu',
+                        retarget_steps = 15,
+                        num_iterations = 1,
+                        num_envs = 4,
+                        warmup_steps = 12,
+                        warmup_wm_updates = 5,
+                        batch_size = 32,
+                        wm_updates = 2,
+                        policy_updates = 1,
+                        render_eval_video = False,
+                        train_vla = True,
+                        vla_rollouts_per_clip = 2,
+                        vla_dagger_rounds = 0,
+                        vla_action_chunk_len = 4,
+                        vla_train_steps = 10
+                    )
+                )
+            ),
+            content_type = 'application/json'
+        )
+        self.assertEqual(combo_resp.status_code, 202, combo_resp.content.decode())
+        combo_id = combo_resp.json()['id']
+        combo_summary = execute_training_job(combo_id)
+        self.assertIn('vla_model', combo_summary)
+        combo_job = TrainingJob.objects.get(pk = combo_id)
+        self.assertEqual(combo_job.status, RunStatus.SUCCEEDED)
+        self.assertIsNotNone(combo_job.vla_checkpoint_url)
+        self.assertTrue(
+            (self.media_dir / combo_job.artifacts['vla_policy_pt']).is_file()
+        )
+
+        # 5. one-tap mobile preset='full' enqueues entire video -> RL -> VLA DAG
+        preset_upload = SimpleUploadedFile(
+            'phone_take.mp4', mp4_bytes, content_type = 'video/mp4'
+        )
+        preset_resp = self.client.post(
+            reverse('api_videos'),
+            dict(
+                file = preset_upload,
+                task_label = 'pinch-cube',
+                preset = 'full',
+                hand_asset = 'mini_two_finger'
+            )
+        )
+        self.assertEqual(preset_resp.status_code, 201, preset_resp.content.decode())
+        preset_runs = {
+            r['processor']: r for r in preset_resp.json()['runs']
+        }
+        self.assertIn('supermimic_policy', preset_runs)
+        self.assertIn('vla_policy', preset_runs)
+        self.assertEqual(
+            preset_runs['supermimic_policy']['params']['hand_asset'],
+            'mini_two_finger'
+        )

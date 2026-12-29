@@ -31,6 +31,7 @@ from hub.tasks import defer_run_job, defer_training_job
 
 ALLOWED_VIDEO_EXTENSIONS = frozenset({'.mp4', '.mov', '.avi', '.mkv', '.webm', '.m4v'})
 ALLOWED_HAND_ASSET_EXTENSIONS = frozenset({'.xml', '.urdf'})
+FULL_PIPELINE_SLUGS = ('video_metadata', 'hand_kinematics', 'vla_policy')
 
 class UploadValidationError(ValueError):
     pass
@@ -131,18 +132,52 @@ def enqueue_pipeline(
 
     return created_runs
 
+def resolve_pipeline_preset(
+    preset: str,
+    processor_slugs: Sequence[str] | None,
+    params_by_processor: Mapping[str, Mapping[str, Any]] | None,
+    *,
+    hand_asset: str = ''
+) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    clean_preset = preset.strip().lower()
+    merged_params: dict[str, dict[str, Any]] = {
+        str(slug): dict(cfg)
+        for slug, cfg in (params_by_processor or {}).items()
+    }
+
+    if clean_preset in {'full', 'full_vla', 'rl_vla'}:
+        selected = list(FULL_PIPELINE_SLUGS)
+    elif clean_preset in {'rl', 'supermimic'}:
+        selected = ['video_metadata', 'hand_kinematics', 'supermimic_policy']
+    else:
+        selected = (
+            list(processor_slugs) if processor_slugs else registry.default_slugs()
+        )
+
+    if hand_asset.strip() and (
+        'supermimic_policy' in selected or 'vla_policy' in selected
+    ):
+        sm_params = dict(merged_params.get('supermimic_policy', {}))
+        sm_params.setdefault('hand_asset', hand_asset.strip())
+        merged_params['supermimic_policy'] = sm_params
+
+    return selected, merged_params
+
 def create_video_and_enqueue(
     uploaded_file: UploadedFile,
     *,
     title: str = '',
     task_label: str = '',
     processor_slugs: Sequence[str] | None = None,
-    params_by_processor: Mapping[str, Mapping[str, Any]] | None = None
+    params_by_processor: Mapping[str, Mapping[str, Any]] | None = None,
+    preset: str = '',
+    hand_asset: str = ''
 ) -> tuple[Video, list[ProcessingRun]]:
     validate_video_upload(uploaded_file)
 
-    selected = list(processor_slugs) if processor_slugs else registry.default_slugs()
-    raw_params = params_by_processor or {}
+    selected, raw_params = resolve_pipeline_preset(
+        preset, processor_slugs, params_by_processor, hand_asset = hand_asset
+    )
 
     for proc in resolve_execution_order(selected):
         proc.coerce_params(raw_params.get(proc.slug))
@@ -284,12 +319,17 @@ def coerce_training_params(raw: Mapping[str, Any] | None) -> dict[str, Any]:
             raise ValueError(f'{key} must be between {lo} and {hi}.')
         return val
 
-    render_raw = src.get('render_eval_video', True)
-    render_eval = (
-        render_raw
-        if isinstance(render_raw, bool)
-        else str(render_raw).strip().lower() in {'1', 'true', 'yes', 'on'}
-    )
+    def coerce_bool(key: str, default_val: bool) -> bool:
+        raw_val = src.get(key, default_val)
+        if isinstance(raw_val, bool):
+            return raw_val
+        if raw_val in (None, ''):
+            return default_val
+        return str(raw_val).strip().lower() in {'1', 'true', 'yes', 'on'}
+
+    vla_obs_source = str(src.get('vla_obs_source', 'sim_render')).strip().lower()
+    if vla_obs_source not in {'sim_render', 'video_crop'}:
+        raise ValueError("vla_obs_source must be 'sim_render' or 'video_crop'.")
 
     return dict(
         hand_side = hand_side,
@@ -303,7 +343,15 @@ def coerce_training_params(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         batch_size = bounded_int('batch_size', 256, 16, 1024),
         wm_updates = bounded_int('wm_updates', 18, 1, 200),
         policy_updates = bounded_int('policy_updates', 6, 1, 100),
-        render_eval_video = render_eval
+        render_eval_video = coerce_bool('render_eval_video', True),
+        train_vla = coerce_bool('train_vla', False),
+        vla_obs_source = vla_obs_source,
+        vla_rollouts_per_clip = bounded_int('vla_rollouts_per_clip', 6, 1, 32),
+        vla_dagger_rounds = bounded_int('vla_dagger_rounds', 2, 0, 10),
+        vla_action_chunk_len = bounded_int('vla_action_chunk_len', 4, 1, 32),
+        vla_train_steps = bounded_int('vla_train_steps', 500, 10, 5000),
+        vla_image_size = bounded_int('vla_image_size', 64, 32, 224),
+        vla_use_language = coerce_bool('vla_use_language', False)
     )
 
 def enqueue_training_job(

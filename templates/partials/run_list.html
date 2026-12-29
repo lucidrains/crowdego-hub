@@ -1,6 +1,6 @@
 <div
   id="runs-panel"
-  class="stack"
+  class="stack-sm"
   {% if has_active_runs %}
     hx-get="{% url 'video_runs_partial' video_id=video.id %}"
     hx-trigger="every 2s"
@@ -8,17 +8,18 @@
   {% endif %}
 >
   {% for run in runs %}
-    <article class="proc-card">
-      <div class="row-between">
+    <article class="run-row">
+      <div class="run-row-head">
         <div class="row-gap">
-          <strong>{{ run.processor }}</strong>
+          <span class="status-dot {{ run.status }}"></span>
+          <strong class="mono" style="font-size: 0.84rem;">{{ run.processor }}</strong>
           <span class="badge badge-{{ run.kind }}">{{ run.kind }}</span>
           <span class="badge badge-{{ run.status }}">{{ run.status }}</span>
         </div>
-        <div class="row-gap muted mono">
-          <span>queue={{ run.queue }}</span>
-          {% if run.processor_version %}<span>v={{ run.processor_version }}</span>{% endif %}
-          {% if run.procrastinate_job_id %}<span>job=#{{ run.procrastinate_job_id }}</span>{% endif %}
+        <div class="row-gap subtle mono">
+          <span>{{ run.queue }}</span>
+          {% if run.processor_version %}<span>v{{ run.processor_version }}</span>{% endif %}
+          {% if run.procrastinate_job_id %}<span>#{{ run.procrastinate_job_id }}</span>{% endif %}
           {% if run.elapsed_seconds is not None %}<span>{{ run.elapsed_seconds }}s</span>{% endif %}
         </div>
       </div>
@@ -35,10 +36,10 @@
       {% endif %}
 
       {% if run.artifact_urls %}
-        <div class="row-gap" style="margin-top: 0.35rem;">
+        <div class="row-gap">
           {% for name, url in run.artifact_urls.items %}
-            <a class="btn btn-secondary btn-sm" href="{{ url }}" target="_blank" rel="noopener">
-              Artifact: {{ name }}
+            <a class="btn btn-secondary btn-sm mono" href="{{ url }}" target="_blank" rel="noopener">
+              {{ name }}
             </a>
           {% endfor %}
         </div>
@@ -49,7 +50,7 @@
       {% endif %}
     </article>
   {% empty %}
-    <p class="muted">No processing runs recorded for this video yet.</p>
+    <p class="muted" style="margin: 0;">No processing runs recorded for this video yet.</p>
   {% endfor %}
 </div>
 
@@ -61,19 +62,38 @@
       <span class="badge badge-failed">no hands</span>
     {% endif %}
     {% if video.is_egocentric is True %}
-      <span class="badge badge-symbolic">egocentric ({% if video.egocentric_score is not None %}{{ video.egocentric_score|floatformat:2 }}{% endif %})</span>
+      <span class="badge badge-symbolic">egocentric{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}</span>
     {% elif video.is_egocentric is False and video.has_hands is True %}
-      <span class="badge badge-queued">non-egocentric ({% if video.egocentric_score is not None %}{{ video.egocentric_score|floatformat:2 }}{% endif %})</span>
+      <span class="badge badge-queued">non-egocentric{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}</span>
     {% endif %}
   </span>
+
+  <div id="pipeline-rail" class="pipeline-rail" aria-label="Pipeline stages" hx-swap-oob="true">
+    {% for stage in video.pipeline_stages %}
+      <div class="rail-step {{ stage.status }}">
+        <div class="rail-top">
+          <span class="rail-num">{{ stage.num }}</span>
+          <span class="badge badge-{{ stage.status }}">
+            <span class="status-dot {{ stage.status }}"></span>
+            {{ stage.status }}
+          </span>
+        </div>
+        <div class="rail-title">{{ stage.label }}</div>
+        <div class="rail-metric" title="{{ stage.metric }}">{{ stage.metric }}</div>
+      </div>
+    {% endfor %}
+  </div>
 {% endif %}
 
 {% if oob_swap and overlay_url %}
-  <div id="overlay-panel" class="card" hx-swap-oob="true">
-    <div class="row-between" style="margin-bottom: 0.65rem;">
-      <h2 style="margin: 0;">WiLoR ViT-H Hand Overlay</h2>
+  <div id="overlay-panel" class="card stack-sm" hx-swap-oob="true">
+    <div class="row-between">
+      <div>
+        <span class="eyebrow">Stage 02 · MANO 3D</span>
+        <h2 style="margin-top: 0.14rem;">WiLoR ViT-H Hand Overlay</h2>
+      </div>
       {% if keypoints_url %}
-        <a class="btn btn-secondary btn-sm" href="{{ keypoints_url }}" download>Download 3D Keypoints (.npz)</a>
+        <a class="btn btn-secondary btn-sm" href="{{ keypoints_url }}" download>3D Keypoints (.npz)</a>
       {% endif %}
     </div>
     <video class="player" controls preload="metadata" src="{{ overlay_url }}"></video>
@@ -81,33 +101,75 @@
 {% endif %}
 
 {% if oob_swap and policy_run and policy_run.artifact_urls.policy_pt %}
-  <section id="policy-panel" class="card" hx-swap-oob="true">
-    <div class="row-between" style="margin-bottom: 0.65rem;">
+  <section id="policy-panel" class="card stack" data-studio-panel="rl" hx-swap-oob="true">
+    <div class="row-between">
       <div>
-        <h2 style="margin: 0;">SuperMimic Hand Policy</h2>
-        <span class="muted">Differentiable FK retargeting + world-model policy training (.pt)</span>
+        <span class="eyebrow">Stage 03 · MuJoCo Physics Teacher</span>
+        <h2 style="margin-top: 0.14rem;">SuperMimic Hand Policy</h2>
+        <span class="muted">Differentiable FK retargeting + world-model RL tracking teacher (.pt)</span>
       </div>
       <div class="row-gap">
-        <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Customize Hand Assets</a>
-        <a class="btn btn-sm" href="{{ policy_run.artifact_urls.policy_pt }}" download>Download Policy (.pt)</a>
+        <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Hand Assets</a>
+        <a class="btn btn-secondary btn-sm" href="{{ policy_run.artifact_urls.policy_pt }}" download>Download RL Policy (.pt)</a>
       </div>
     </div>
     {% if policy_run.summary.saved_pt_path %}
-      <div class="dag-bar mono" style="margin-top: 0; margin-bottom: 0.85rem;">
-        Saved .pt: {{ policy_run.summary.saved_pt_path }}
-      </div>
+      <div class="dag-bar mono">Saved .pt: {{ policy_run.summary.saved_pt_path }}</div>
     {% endif %}
     <div class="grid-2">
       {% if policy_run.artifact_urls.eval_mp4 %}
-        <div>
+        <div class="stack-sm">
           <h3>3-Panel Policy Rollout (Video | FK Ref | SuperMimic)</h3>
           <video class="player" controls preload="metadata" src="{{ policy_run.artifact_urls.eval_mp4 }}"></video>
         </div>
       {% endif %}
       {% if policy_run.artifact_urls.convergence_png %}
-        <div>
-          <h3>Training Convergence</h3>
-          <img src="{{ policy_run.artifact_urls.convergence_png }}" alt="SuperMimic convergence" style="width: 100%; border-radius: 10px; border: 1px solid var(--border);">
+        <div class="stack-sm">
+          <h3>RL Training Convergence</h3>
+          <img class="plot-img" src="{{ policy_run.artifact_urls.convergence_png }}" alt="SuperMimic convergence">
+        </div>
+      {% endif %}
+    </div>
+  </section>
+{% endif %}
+
+{% if oob_swap and vla_run and vla_run.artifact_urls.vla_policy_pt %}
+  <section id="vla-panel" class="card card-hero" data-studio-panel="vla" hx-swap-oob="true">
+    <div class="row-between" style="margin-bottom: 0.9rem;">
+      <div>
+        <span class="eyebrow">Stage 04 · lucidrains SigLIP + <span style="text-transform: none;">&pi;<sub>0</sub></span></span>
+        <h2 style="margin-top: 0.18rem;">PiZero VLA Trainer</h2>
+        <span class="muted">Flow-matching visuomotor policy distilled from MuJoCo RL rollouts (language optional, raw proprio persisted)</span>
+      </div>
+      <div class="row-gap">
+        {% if vla_run.artifact_urls.sim_rollouts_npz %}
+          <a class="btn btn-secondary btn-sm" href="{{ vla_run.artifact_urls.sim_rollouts_npz }}" download>Proprio &amp; Actions (.npz)</a>
+        {% endif %}
+        <a class="btn btn-sm" href="{{ vla_run.artifact_urls.vla_policy_pt }}" download>Download VLA Policy (.pt)</a>
+      </div>
+    </div>
+    {% if vla_run.summary.saved_pt_path %}
+      <div class="dag-bar mono" style="margin-bottom: 0.9rem;">Saved VLA .pt: {{ vla_run.summary.saved_pt_path }}</div>
+    {% endif %}
+    <div class="grid-2">
+      {% if vla_run.artifact_urls.vla_eval_mp4 %}
+        <div class="stack-sm">
+          <div class="row-between">
+            <h3>4-Panel Closed-Loop Flow</h3>
+            <span class="subtle mono">Video | FK | RL | PiZero VLA</span>
+          </div>
+          <video class="player" controls preload="metadata" src="{{ vla_run.artifact_urls.vla_eval_mp4 }}"></video>
+        </div>
+      {% endif %}
+      {% if vla_run.artifact_urls.vla_loss_png %}
+        <div class="stack-sm">
+          <div class="row-between">
+            <h3>PiZero Flow-Matching Loss</h3>
+            {% if vla_run.summary.flow_loss %}
+              <span class="badge badge-succeeded mono">loss {{ vla_run.summary.flow_loss }}</span>
+            {% endif %}
+          </div>
+          <img class="plot-img" src="{{ vla_run.artifact_urls.vla_loss_png }}" alt="PiZero VLA loss">
         </div>
       {% endif %}
     </div>

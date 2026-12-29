@@ -51,12 +51,12 @@ dev: db migrate
     uv run python manage.py procrastinate worker --concurrency=1 &
     worker=$!
     trap 'kill $assets $worker 2>/dev/null || true' EXIT
-    uv run python manage.py runserver
+    uv run python manage.py runserver 0.0.0.0:8000
 
-[doc('Run the Django development server')]
+[doc('Run the Django development server (LAN-accessible for mobile phones)')]
 [group('web')]
 web:
-    uv run python manage.py runserver
+    uv run python manage.py runserver 0.0.0.0:8000
 
 [doc('Run Procrastinate worker across all queues (single concurrency)')]
 [group('worker')]

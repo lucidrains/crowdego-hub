@@ -1,168 +1,229 @@
 {% extends "base.html" %}
-{% block title %}Train SuperMimic Policy — Crowdego Hub{% endblock %}
+{% block title %}Train RL → PiZero VLA — Crowdego Hub{% endblock %}
 
 {% block content %}
-<div class="stack">
-  <section class="card">
-    <div class="row-between">
-      <div>
-        <h1>SuperMimic Hand Policy Training</h1>
-        <p class="muted" style="margin: 0;">
-          Select one or more processed videos (with WiLoR 3D MANO keypoints), point to any customizable
-          hand asset, and train a MuJoCo tracking policy on Procrastinate to produce a <code>.pt</code> checkpoint.
-        </p>
-      </div>
-      <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Manage Hand Assets</a>
+<div class="stack-lg">
+  <div class="row-between">
+    <div>
+      <span class="eyebrow">Multi-Video Distillation</span>
+      <h1 style="margin-top: 0.2rem;">SuperMimic RL &rarr; PiZero VLA Training</h1>
+      <p class="muted" style="margin: 0.25rem 0 0;">
+        Pool WiLoR-ready demonstrations, acquire MuJoCo actions &amp; raw proprio via SuperMimic RL, and train a lucidrains SigLIP + &pi;<sub>0</sub> VLA checkpoint.
+      </p>
     </div>
+    <a class="btn btn-secondary btn-sm" href="{% url 'hand_assets' %}">Manage Hand Assets</a>
+  </div>
 
-    {% if error %}
-      <div class="alert-error" role="alert" style="margin-top: 0.9rem;">{{ error }}</div>
-    {% endif %}
+  {% if error %}
+    <div class="alert-error" role="alert">{{ error }}</div>
+  {% endif %}
 
-    <form action="{% url 'training_hub' %}" method="post" class="stack" style="margin-top: 1rem;">
-      {% csrf_token %}
+  <div class="grid-split">
+    <section class="card card-hero">
+      <form action="{% url 'training_hub' %}" method="post" class="stack">
+        {% csrf_token %}
 
-      <div class="grid-2">
-        <div class="field">
-          <label for="id_hand_asset">Target hand asset</label>
-          <select id="id_hand_asset" name="hand_asset">
-            {% for asset in hand_assets %}
-              <option value="{{ asset.slug }}" {% if request.GET.hand_asset == asset.slug %}selected{% endif %}>
-                {{ asset.name }} ({{ asset.slug }}) — {{ asset.asset_format }}
-              </option>
-            {% endfor %}
-          </select>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="field">
+            <label for="id_hand_asset">Target robot hand</label>
+            <select id="id_hand_asset" name="hand_asset">
+              {% for asset in hand_assets %}
+                <option value="{{ asset.slug }}" {% if request.GET.hand_asset == asset.slug %}selected{% endif %}>
+                  {{ asset.name }} ({{ asset.slug }}) — {{ asset.asset_format|upper }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="id_job_name">Run name <span class="subtle">(optional)</span></label>
+            <input id="id_job_name" name="name" type="text" placeholder="e.g. RUKA-v2 kitchen grasp">
+          </div>
         </div>
-        <div class="field">
-          <label for="id_job_name">Training job name (optional)</label>
-          <input id="id_job_name" name="name" type="text" placeholder="e.g. RUKA-v2 kitchen grasp policy">
-        </div>
-      </div>
 
-      <div class="field">
-        <label>Select demonstration videos (videos with succeeded <code>wilor_hands</code> are ready)</label>
-        <div class="proc-list">
-          {% for video in videos %}
-            <label class="proc-card" style="cursor: pointer;">
-              <div class="proc-header">
-                <span class="proc-toggle">
-                  <input
-                    type="checkbox"
-                    name="video_ids"
-                    value="{{ video.id }}"
-                    {% if video.id in ready_video_ids and forloop.first %}checked{% endif %}
-                  >
-                  <span>{{ video.display_title }}</span>
-                </span>
+        <div class="field">
+          <div class="row-between">
+            <label>Demonstrations</label>
+            <span class="subtle">Clips with succeeded <code>wilor_hands</code> are ready</span>
+          </div>
+          <div class="stack-sm">
+            {% for video in videos %}
+              <label class="demo-pick">
+                <input
+                  type="checkbox"
+                  name="video_ids"
+                  value="{{ video.id }}"
+                  {% if video.id in ready_video_ids and forloop.first %}checked{% endif %}
+                >
+                {% if video.thumbnail %}
+                  <img class="demo-pick-thumb" src="{{ video.thumbnail.url }}" alt="{{ video.display_title }}">
+                {% endif %}
+                <div style="flex: 1; min-width: 0;">
+                  <div style="font-weight: 600; color: var(--text-1); font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    {{ video.display_title }}
+                  </div>
+                  <div class="subtle mono" style="margin-top: 0.1rem;">
+                    {% if video.duration_seconds %}{{ video.duration_seconds|floatformat:1 }}s · {% endif %}{{ video.original_filename }}
+                  </div>
+                </div>
                 {% if video.id in ready_video_ids %}
                   <span class="badge badge-succeeded">WiLoR ready</span>
                 {% else %}
-                  <span class="badge badge-skipped">no WiLoR</span>
+                  <span class="badge badge-idle">no WiLoR</span>
                 {% endif %}
+              </label>
+            {% empty %}
+              <div class="subcard">
+                <p class="muted" style="margin: 0;">No demonstrations yet. <a href="{% url 'home' %}">Upload a clip first</a>.</p>
               </div>
-              <div class="row-gap muted mono">
-                {% if video.has_hands is True %}<span class="badge badge-succeeded">hands</span>{% endif %}
-                {% if video.is_egocentric is True %}<span class="badge badge-symbolic">ego</span>{% endif %}
-                {% if video.duration_seconds %}<span>{{ video.duration_seconds|floatformat:1 }}s</span>{% endif %}
-                <span>{{ video.original_filename }}</span>
-              </div>
-            </label>
-          {% empty %}
-            <p class="muted">No videos uploaded yet. <a href="{% url 'home' %}">Upload a video first</a>.</p>
-          {% endfor %}
+            {% endfor %}
+          </div>
         </div>
-      </div>
 
-      <div class="grid-2">
-        <div class="grid-2" style="gap: 0.65rem;">
-          <div class="field">
-            <label for="id_hand_side">Hand side</label>
-            <select id="id_hand_side" name="hand_side">
-              <option value="auto" selected>auto (most detected)</option>
-              <option value="right">right</option>
-              <option value="left">left</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="id_device">Device</label>
-            <select id="id_device" name="device">
-              <option value="auto" selected>auto</option>
-              <option value="cpu">cpu</option>
-              <option value="mps">mps</option>
-              <option value="cuda">cuda</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid-2" style="gap: 0.65rem;">
-          <div class="field">
-            <label for="id_retarget_steps">FK retarget steps</label>
-            <input id="id_retarget_steps" name="retarget_steps" type="number" min="10" max="1000" value="200">
-          </div>
-          <div class="field">
-            <label for="id_num_iterations">Training iterations</label>
-            <input id="id_num_iterations" name="num_iterations" type="number" min="1" max="500" value="32">
-          </div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="grid-2" style="gap: 0.65rem;">
-          <div class="field">
-            <label for="id_warmup_steps">Warmup env steps</label>
-            <input id="id_warmup_steps" name="warmup_steps" type="number" min="8" max="512" value="96">
-          </div>
-          <div class="field">
-            <label for="id_warmup_wm_updates">Warmup WM updates</label>
-            <input id="id_warmup_wm_updates" name="warmup_wm_updates" type="number" min="5" max="1000" value="240">
-          </div>
-        </div>
-        <div class="field">
-          <label for="id_save_dir">Checkpoint (.pt) export directory (optional)</label>
-          <input
-            id="id_save_dir"
-            name="save_dir"
-            type="text"
-            placeholder="Default: {{ default_policies_dir }}"
-          >
-        </div>
-      </div>
-
-      <div class="row-between">
-        <span class="muted">
-          Always persisted under <code>media/policies/&lt;job_id&gt;/</code> for download, plus optional copy to export dir.
-        </span>
-        <button type="submit">Enqueue SuperMimic Training</button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card">
-    <h2>Recent Policy Training Jobs</h2>
-    <div class="stack">
-      {% for job in jobs %}
-        <article class="proc-card">
+        <div class="subcard stack-sm">
           <div class="row-between">
-            <div class="row-gap">
-              <a href="{% url 'training_job_detail' job_id=job.id %}"><strong>{{ job.display_name }}</strong></a>
-              <span class="badge badge-neural">{{ job.hand_asset.slug }}</span>
-              <span class="badge badge-{{ job.status }}">{{ job.status }}</span>
+            <label class="proc-toggle">
+              <input type="checkbox" name="train_vla" value="true" checked>
+              <span>Train PiZero VLA Policy after RL</span>
+            </label>
+            <span class="badge badge-neural">SigLIP + <span style="text-transform: none;">&pi;<sub>0</sub></span></span>
+          </div>
+          <label class="proc-toggle" style="font-size: 0.8rem; font-weight: 500; color: var(--text-2);">
+            <input type="checkbox" name="vla_use_language" value="true">
+            <span>Condition on video task labels (optional language conditioning)</span>
+          </label>
+        </div>
+
+        <details class="drawer">
+          <summary>
+            <span>Advanced RL &amp; VLA hyperparameters</span>
+            <span class="drawer-chevron" aria-hidden="true">&#9662;</span>
+          </summary>
+          <div class="drawer-body stack">
+            <div class="grid-2" style="gap: 0.7rem;">
+              <div class="field">
+                <label for="id_hand_side">Hand side</label>
+                <select id="id_hand_side" name="hand_side">
+                  <option value="auto" selected>auto (most detected)</option>
+                  <option value="right">right</option>
+                  <option value="left">left</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="id_device">Compute device</label>
+                <select id="id_device" name="device">
+                  <option value="auto" selected>auto</option>
+                  <option value="cpu">cpu</option>
+                  <option value="mps">mps</option>
+                  <option value="cuda">cuda</option>
+                </select>
+              </div>
             </div>
-            <div class="row-gap muted mono">
-              {% if job.procrastinate_job_id %}<span>job=#{{ job.procrastinate_job_id }}</span>{% endif %}
-              {% if job.elapsed_seconds is not None %}<span>{{ job.elapsed_seconds }}s</span>{% endif %}
-              {% if job.checkpoint_url %}
-                <a class="btn btn-sm" href="{{ job.checkpoint_url }}" download>Download .pt</a>
-              {% endif %}
+
+            <div class="grid-2" style="gap: 0.7rem;">
+              <div class="field">
+                <label for="id_retarget_steps">FK retarget steps</label>
+                <input id="id_retarget_steps" name="retarget_steps" type="number" min="10" max="1000" value="200">
+              </div>
+              <div class="field">
+                <label for="id_num_iterations">RL iterations</label>
+                <input id="id_num_iterations" name="num_iterations" type="number" min="1" max="500" value="32">
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap: 0.7rem;">
+              <div class="field">
+                <label for="id_warmup_steps">Warmup env steps</label>
+                <input id="id_warmup_steps" name="warmup_steps" type="number" min="8" max="512" value="96">
+              </div>
+              <div class="field">
+                <label for="id_warmup_wm_updates">Warmup WM updates</label>
+                <input id="id_warmup_wm_updates" name="warmup_wm_updates" type="number" min="5" max="1000" value="240">
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap: 0.7rem;">
+              <div class="field">
+                <label for="id_vla_obs_source">VLA visual obs source</label>
+                <select id="id_vla_obs_source" name="vla_obs_source">
+                  <option value="sim_render" selected>sim_render (aligned + closed-loop eval)</option>
+                  <option value="video_crop">video_crop (real ego hand crops)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="id_vla_rollouts">Sim rollouts / clip</label>
+                <input id="id_vla_rollouts" name="vla_rollouts_per_clip" type="number" min="1" max="32" value="6">
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap: 0.7rem;">
+              <div class="field">
+                <label for="id_vla_chunk">Action chunk length</label>
+                <input id="id_vla_chunk" name="vla_action_chunk_len" type="number" min="1" max="32" value="4">
+              </div>
+              <div class="field">
+                <label for="id_vla_steps">VLA train steps</label>
+                <input id="id_vla_steps" name="vla_train_steps" type="number" min="10" max="5000" value="500">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="id_save_dir">Checkpoint export dir <span class="subtle">(optional)</span></label>
+              <input id="id_save_dir" name="save_dir" type="text" placeholder="Default: {{ default_policies_dir }}">
             </div>
           </div>
-          {% if job.exported_checkpoint_path %}
-            <div class="muted mono">Saved .pt: {{ job.exported_checkpoint_path }}</div>
-          {% endif %}
-        </article>
-      {% empty %}
-        <p class="muted">No SuperMimic training jobs queued yet.</p>
-      {% endfor %}
-    </div>
-  </section>
+        </details>
+
+        <div class="row-between">
+          <span class="subtle">Saves <code>.pt</code> weights + raw proprio <code>.npz</code></span>
+          <button type="submit" class="btn-lg">Enqueue RL &rarr; VLA Training</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <div class="row-between">
+        <h2>Recent Policy Runs</h2>
+        <span class="badge badge-idle mono">{{ jobs|length }}</span>
+      </div>
+
+      <div class="stack-sm">
+        {% for job in jobs %}
+          <article class="job-feed-item">
+            <div class="row-between">
+              <a href="{% url 'training_job_detail' job_id=job.id %}" style="font-weight: 600; color: var(--text-1);">
+                {{ job.display_name }}
+              </a>
+              <span class="badge badge-{{ job.status }}">
+                <span class="status-dot {{ job.status }}"></span>
+                {{ job.status }}
+              </span>
+            </div>
+
+            <div class="row-gap subtle mono">
+              <span class="badge badge-neural">{{ job.hand_asset.slug }}</span>
+              {% if job.elapsed_seconds is not None %}<span>{{ job.elapsed_seconds }}s</span>{% endif %}
+              {% if job.summary.vla_track_return %}<span>{{ job.summary.vla_track_return }}</span>{% endif %}
+            </div>
+
+            {% if job.checkpoint_url or job.vla_checkpoint_url %}
+              <div class="row-gap" style="padding-top: 0.2rem;">
+                {% if job.vla_checkpoint_url %}
+                  <a class="btn btn-sm" href="{{ job.vla_checkpoint_url }}" download>VLA .pt</a>
+                {% endif %}
+                {% if job.checkpoint_url %}
+                  <a class="btn btn-secondary btn-sm" href="{{ job.checkpoint_url }}" download>RL .pt</a>
+                {% endif %}
+                <a class="btn btn-ghost btn-sm" href="{% url 'training_job_detail' job_id=job.id %}">Inspect &rarr;</a>
+              </div>
+            {% endif %}
+          </article>
+        {% empty %}
+          <div class="subcard" style="text-align: center; padding: 1.75rem 1rem;">
+            <p class="muted" style="margin: 0;">No policy training jobs queued yet.</p>
+          </div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
 </div>
 {% endblock %}

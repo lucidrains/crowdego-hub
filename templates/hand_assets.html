@@ -2,68 +2,72 @@
 {% block title %}Hand Assets — Crowdego Hub{% endblock %}
 
 {% block content %}
-<div class="stack">
-  <section class="card">
-    <div class="row-between">
-      <div>
-        <h1>Customizable Hand Assets (MuJoCo URDF / MJCF)</h1>
-        <p class="muted" style="margin: 0;">
-          Point SuperMimic to any robot hand asset on disk or upload a custom URDF/MJCF XML,
-          customize its MANO retargeting bone map and actuator dynamics, and validate in MuJoCo.
-        </p>
-      </div>
-      <a class="btn btn-secondary btn-sm" href="{% url 'training_hub' %}">Go to Policy Training &rarr;</a>
+<div class="stack-lg">
+  <div class="row-between">
+    <div>
+      <span class="eyebrow">MuJoCo URDF / MJCF</span>
+      <h1 style="margin-top: 0.2rem;">Customizable Hand Assets</h1>
+      <p class="muted" style="margin: 0.25rem 0 0;">
+        Point SuperMimic &amp; PiZero VLA to any robot hand URDF/MJCF, customize its MANO retargeting map, and validate in MuJoCo.
+      </p>
     </div>
+    <a class="btn btn-sm" href="{% url 'training_hub' %}">Train Policy &rarr;</a>
+  </div>
 
-    {% if error %}
-      <div class="alert-error" role="alert" style="margin-top: 0.9rem;">{{ error }}</div>
-    {% endif %}
-    {% if notice %}
-      <div class="alert-ok" style="margin-top: 0.9rem;">{{ notice }}</div>
-    {% endif %}
+  {% if error %}
+    <div class="alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if notice %}
+    <div class="alert-ok" role="status">{{ notice }}</div>
+  {% endif %}
 
-    {% if inspection %}
-      <div class="proc-card" style="margin-top: 0.9rem;">
-        <div class="row-between">
-          <strong>MuJoCo Inspection: {{ inspection.slug }}</strong>
-          <span class="badge {% if inspection.valid %}badge-succeeded{% else %}badge-failed{% endif %}">
-            {% if inspection.valid %}valid{% else %}invalid{% endif %}
-          </span>
-        </div>
-        <div class="kv-grid">
-          <div class="kv-item">
-            <div class="kv-key">DOF (nq / nu)</div>
-            <div class="kv-val mono">{{ inspection.nq }} / {{ inspection.nu }}</div>
-          </div>
-          <div class="kv-item">
-            <div class="kv-key">Bodies</div>
-            <div class="kv-val mono">{{ inspection.nbody }}</div>
-          </div>
-          <div class="kv-item">
-            <div class="kv-key">Model File</div>
-            <div class="kv-val mono">{{ inspection.model_file }}</div>
-          </div>
-        </div>
-        <details style="margin-top: 0.6rem;">
-          <summary class="muted mono" style="cursor: pointer;">Inspect joint &amp; body names ({{ inspection.body_names|length }} bodies)</summary>
-          <div class="mono muted" style="margin-top: 0.45rem; overflow-wrap: anywhere;">
-            <strong>Joints:</strong> {{ inspection.joint_names|join:", " }}<br>
-            <strong>Bodies:</strong> {{ inspection.body_names|join:", " }}
-          </div>
-        </details>
+  {% if inspection %}
+    <section class="card stack-sm">
+      <div class="row-between">
+        <h2>MuJoCo Inspection: <span class="mono">{{ inspection.slug }}</span></h2>
+        <span class="badge {% if inspection.valid %}badge-succeeded{% else %}badge-failed{% endif %}">
+          {% if inspection.valid %}valid{% else %}invalid{% endif %}
+        </span>
       </div>
-    {% endif %}
-  </section>
+      <div class="kv-grid">
+        <div class="kv-item">
+          <div class="kv-key">DOF (nq / nu)</div>
+          <div class="kv-val mono">{{ inspection.nq }} / {{ inspection.nu }}</div>
+        </div>
+        <div class="kv-item">
+          <div class="kv-key">Bodies</div>
+          <div class="kv-val mono">{{ inspection.nbody }}</div>
+        </div>
+        <div class="kv-item">
+          <div class="kv-key">Model File</div>
+          <div class="kv-val mono">{{ inspection.model_file }}</div>
+        </div>
+      </div>
+      <details class="drawer">
+        <summary>
+          <span>Inspect joint &amp; body names ({{ inspection.body_names|length }} bodies)</span>
+          <span class="drawer-chevron">&#9662;</span>
+        </summary>
+        <div class="drawer-body mono subtle" style="overflow-wrap: anywhere;">
+          <strong>Joints:</strong> {{ inspection.joint_names|join:", " }}<br>
+          <strong>Bodies:</strong> {{ inspection.body_names|join:", " }}
+        </div>
+      </details>
+    </section>
+  {% endif %}
 
-  <section class="card">
-    <h2>Registered Hand Assets</h2>
-    <div class="proc-list">
+  <section class="stack-sm">
+    <div class="row-between">
+      <h2>Registered Hand Assets</h2>
+      <span class="badge badge-idle mono">{{ asset_rows|length }}</span>
+    </div>
+    <div class="grid-2">
       {% for row in asset_rows %}
-        <article class="proc-card">
-          <div class="proc-header">
+        <article class="card stack-sm">
+          <div class="row-between">
             <div>
-              <strong>{{ row.asset.name }}</strong>
-              <div class="muted mono">{{ row.asset.slug }}</div>
+              <h3 style="font-size: 0.96rem;">{{ row.asset.name }}</h3>
+              <div class="subtle mono">{{ row.asset.slug }}</div>
             </div>
             <div class="row-gap">
               <span class="badge badge-symbolic">{{ row.asset.asset_format }}</span>
@@ -74,35 +78,44 @@
               {% endif %}
             </div>
           </div>
+
           {% if row.asset.description %}
-            <p class="muted" style="margin: 0; font-size: 0.84rem;">{{ row.asset.description }}</p>
+            <p class="muted" style="margin: 0;">{{ row.asset.description }}</p>
           {% endif %}
+
           <div class="kv-grid">
             <div class="kv-item">
               <div class="kv-key">Actuators</div>
-              <div class="kv-val mono">{{ row.asset.actuator_mode }} (gear={{ row.asset.actuator_gear }})</div>
+              <div class="kv-val mono">{{ row.asset.actuator_mode }} (g={{ row.asset.actuator_gear }})</div>
             </div>
             <div class="kv-item">
-              <div class="kv-key">Damping / Armature</div>
+              <div class="kv-key">Damp / Armature</div>
               <div class="kv-val mono">{{ row.asset.joint_damping }} / {{ row.asset.joint_armature }}</div>
             </div>
             <div class="kv-item">
               <div class="kv-key">Source</div>
               <div class="kv-val mono">
-                {% if row.asset.source_path %}{{ row.asset.source_path }}{% elif row.asset.asset_file %}{{ row.asset.asset_file.name }}{% else %}built-in cache/download{% endif %}
+                {% if row.asset.source_path %}{{ row.asset.source_path }}{% elif row.asset.asset_file %}{{ row.asset.asset_file.name }}{% else %}built-in preset{% endif %}
               </div>
             </div>
           </div>
-          <details style="margin-top: 0.35rem;">
-            <summary class="muted mono" style="cursor: pointer;">Retargeting &amp; camera JSON</summary>
-            <pre class="mono" style="background: var(--bg); padding: 0.65rem; border-radius: 8px; overflow-x: auto; border: 1px solid var(--border); margin: 0.45rem 0 0;">{{ row.config_json }}</pre>
+
+          <details class="drawer">
+            <summary>
+              <span>Retargeting &amp; camera JSON</span>
+              <span class="drawer-chevron">&#9662;</span>
+            </summary>
+            <div class="drawer-body">
+              <pre class="mono subtle" style="margin: 0; overflow-x: auto;">{{ row.config_json }}</pre>
+            </div>
           </details>
-          <div class="row-between" style="margin-top: 0.5rem;">
+
+          <div class="row-between" style="margin-top: auto; padding-top: 0.25rem;">
             <form action="{% url 'validate_hand_asset' slug=row.asset.slug %}" method="post">
               {% csrf_token %}
               <button type="submit" class="btn-secondary btn-sm">Validate in MuJoCo</button>
             </form>
-            <a class="btn btn-sm" href="{% url 'training_hub' %}?hand_asset={{ row.asset.slug }}">Train with {{ row.asset.slug }}</a>
+            <a class="btn btn-sm" href="{% url 'training_hub' %}?hand_asset={{ row.asset.slug }}">Train with {{ row.asset.slug }} &rarr;</a>
           </div>
         </article>
       {% endfor %}
@@ -110,118 +123,122 @@
   </section>
 
   <section class="card">
-    <h2>Add or Customize Hand Asset</h2>
-    <p class="muted" style="margin-top: 0;">
-      Point <code>source_path</code> to any local <code>.urdf</code> or <code>.xml</code> (or upload one),
-      optionally clone bone mappings from an existing preset, or supply custom JSON mappings.
-      Submitting an existing slug updates that hand asset in place.
-    </p>
-    <form
-      action="{% url 'hand_assets' %}"
-      method="post"
-      enctype="multipart/form-data"
-      class="stack"
-      style="margin-top: 0.85rem;"
-    >
-      {% csrf_token %}
-      <div class="grid-2">
-        <div class="field">
-          <label for="id_name">Name</label>
-          <input id="id_name" name="name" type="text" placeholder="e.g. Custom Allegro Hand Right" required>
-        </div>
-        <div class="field">
-          <label for="id_slug">Slug (optional — auto-derived or match existing to edit)</label>
-          <input id="id_slug" name="slug" type="text" placeholder="e.g. allegro_right">
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="id_source_path">Local path to .urdf / .xml (or directory)</label>
-          <input id="id_source_path" name="source_path" type="text" placeholder="/path/to/hand/robot.urdf or hand.xml">
-        </div>
-        <div class="field">
-          <label for="id_asset_file">Or upload .xml / .urdf file</label>
-          <input id="id_asset_file" name="asset_file" type="file" accept=".xml,.urdf">
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="field">
-          <label for="id_mesh_dir">Mesh directory override (optional)</label>
-          <input id="id_mesh_dir" name="mesh_dir" type="text" placeholder="/path/to/meshes (defaults to model dir)">
-        </div>
-        <div class="field">
-          <label for="id_clone_from_slug">Clone retarget config from preset (optional)</label>
-          <select id="id_clone_from_slug" name="clone_from_slug">
-            <option value="">(None — use Config JSON below)</option>
-            {% for asset in assets %}
-              <option value="{{ asset.slug }}">{{ asset.name }} ({{ asset.slug }})</option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="grid-2" style="gap: 0.65rem;">
-          <div class="field">
-            <label for="id_asset_format">Asset format</label>
-            <select id="id_asset_format" name="asset_format">
-              {% for val, label in asset_formats %}
-                <option value="{{ val }}">{{ label }}</option>
-              {% endfor %}
-            </select>
+    <details class="drawer" {% if error %}open{% endif %}>
+      <summary>
+        <span>Add or customize a robot hand asset (URDF / MJCF)</span>
+        <span class="drawer-chevron">&#9662;</span>
+      </summary>
+      <div class="drawer-body">
+        <p class="muted" style="margin: 0 0 1rem;">
+          Point <code>source_path</code> to any local <code>.urdf</code> or <code>.xml</code> (or upload one), optionally clone bone mappings from an existing preset, or provide custom JSON. Submitting an existing slug updates it in place.
+        </p>
+        <form
+          action="{% url 'hand_assets' %}"
+          method="post"
+          enctype="multipart/form-data"
+          class="stack"
+        >
+          {% csrf_token %}
+          <div class="grid-2">
+            <div class="field">
+              <label for="id_name">Name</label>
+              <input id="id_name" name="name" type="text" placeholder="e.g. Custom Allegro Hand Right" required>
+            </div>
+            <div class="field">
+              <label for="id_slug">Slug <span class="subtle">(optional — match existing to edit)</span></label>
+              <input id="id_slug" name="slug" type="text" placeholder="e.g. allegro_right">
+            </div>
           </div>
-          <div class="field">
-            <label for="id_actuator_mode">Actuator mode</label>
-            <select id="id_actuator_mode" name="actuator_mode">
-              {% for val, label in actuator_modes %}
-                <option value="{{ val }}">{{ label }}</option>
-              {% endfor %}
-            </select>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="id_source_path">Local path to .urdf / .xml (or directory)</label>
+              <input id="id_source_path" name="source_path" type="text" placeholder="/path/to/hand/robot.urdf or hand.xml">
+            </div>
+            <div class="field">
+              <label for="id_asset_file">Or upload .xml / .urdf file</label>
+              <input id="id_asset_file" name="asset_file" type="file" accept=".xml,.urdf">
+            </div>
           </div>
-        </div>
-        <div class="grid-2" style="gap: 0.65rem;">
-          <div class="field">
-            <label for="id_actuator_gear">Actuator gear</label>
-            <input id="id_actuator_gear" name="actuator_gear" type="number" step="any" value="0.32">
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="id_mesh_dir">Mesh directory override <span class="subtle">(optional)</span></label>
+              <input id="id_mesh_dir" name="mesh_dir" type="text" placeholder="/path/to/meshes">
+            </div>
+            <div class="field">
+              <label for="id_clone_from_slug">Clone retarget config from preset</label>
+              <select id="id_clone_from_slug" name="clone_from_slug">
+                <option value="">(None — use Config JSON below)</option>
+                {% for asset in assets %}
+                  <option value="{{ asset.slug }}">{{ asset.name }} ({{ asset.slug }})</option>
+                {% endfor %}
+              </select>
+            </div>
           </div>
-          <div class="field">
-            <label for="id_joint_damping">Joint damping</label>
-            <input id="id_joint_damping" name="joint_damping" type="number" step="any" value="0.015">
+
+          <div class="grid-2">
+            <div class="grid-2" style="gap: 0.65rem;">
+              <div class="field">
+                <label for="id_asset_format">Asset format</label>
+                <select id="id_asset_format" name="asset_format">
+                  {% for val, label in asset_formats %}
+                    <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="field">
+                <label for="id_actuator_mode">Actuator mode</label>
+                <select id="id_actuator_mode" name="actuator_mode">
+                  {% for val, label in actuator_modes %}
+                    <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="grid-2" style="gap: 0.65rem;">
+              <div class="field">
+                <label for="id_actuator_gear">Actuator gear</label>
+                <input id="id_actuator_gear" name="actuator_gear" type="number" step="any" value="0.32">
+              </div>
+              <div class="field">
+                <label for="id_joint_damping">Joint damping</label>
+                <input id="id_joint_damping" name="joint_damping" type="number" step="any" value="0.015">
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div class="grid-2">
-        <div class="field">
-          <label for="id_joint_armature">Joint armature</label>
-          <input id="id_joint_armature" name="joint_armature" type="number" step="any" value="0.002">
-        </div>
-        <div class="field">
-          <label for="id_substeps">MuJoCo substeps per frame</label>
-          <input id="id_substeps" name="substeps" type="number" min="1" max="50" value="8">
-        </div>
-      </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="id_joint_armature">Joint armature</label>
+              <input id="id_joint_armature" name="joint_armature" type="number" step="any" value="0.002">
+            </div>
+            <div class="field">
+              <label for="id_substeps">MuJoCo substeps / frame</label>
+              <input id="id_substeps" name="substeps" type="number" min="1" max="50" value="8">
+            </div>
+          </div>
 
-      <div class="field">
-        <label for="id_description">Description (optional)</label>
-        <input id="id_description" name="description" type="text" placeholder="Notes on robot hand kinematics or actuators">
-      </div>
+          <div class="field">
+            <label for="id_description">Description <span class="subtle">(optional)</span></label>
+            <input id="id_description" name="description" type="text" placeholder="Notes on kinematics or actuators">
+          </div>
 
-      <div class="field">
-        <label for="id_config_json">Retargeting &amp; body map JSON (overrides cloned preset keys if provided)</label>
-        <textarea id="id_config_json" name="config_json" placeholder='{"tip_bodies": [...], "finger_spans": [[...]], "retarget_bones": [[...]], "locked_joints": [], "camera": {"lookat": [0, 0, 0.1], "distance": 0.34, "elevation": -10, "azimuth": 90}}'></textarea>
-      </div>
+          <div class="field">
+            <label for="id_config_json">Retargeting &amp; body map JSON</label>
+            <textarea id="id_config_json" name="config_json" placeholder='{"tip_bodies": [...], "retarget_bones": [[...]], "camera": {"lookat": [0, 0, 0.1], "distance": 0.34}}'></textarea>
+          </div>
 
-      <div class="row-between">
-        <label class="proc-toggle">
-          <input type="checkbox" name="validate_mujoco" value="1">
-          <span>Compile &amp; validate bodies in MuJoCo on save</span>
-        </label>
-        <button type="submit">Save Hand Asset</button>
+          <div class="row-between">
+            <label class="proc-toggle">
+              <input type="checkbox" name="validate_mujoco" value="1">
+              <span>Compile &amp; validate bodies in MuJoCo on save</span>
+            </label>
+            <button type="submit">Save Hand Asset</button>
+          </div>
+        </form>
       </div>
-    </form>
+    </details>
   </section>
 </div>
 {% endblock %}

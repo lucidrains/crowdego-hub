@@ -84,6 +84,119 @@ class Video(models.Model):
             return f'{self.width}x{self.height}'
         return ''
 
+    @property
+    def pipeline_stages(self) -> list[dict[str, str]]:
+        latest: dict[str, ProcessingRun] = {}
+        for run in self.runs.all():
+            latest[run.processor] = run
+
+        def status_of(*slugs: str) -> str:
+            for slug in slugs:
+                run = latest.get(slug)
+                if run is not None:
+                    return str(run.status)
+            return 'idle'
+
+        # Stage 1: Hand & Ego screen
+        ego_run = latest.get('egocentric_classify')
+        hand_run = latest.get('hand_detect')
+        screen_status = status_of('egocentric_classify', 'hand_detect')
+        if self.is_egocentric is True:
+            score = (
+                f' {self.egocentric_score:.2f}'
+                if self.egocentric_score is not None
+                else ''
+            )
+            screen_metric = f'egocentric{score}'
+        elif self.has_hands is False:
+            screen_metric = 'no hands'
+        elif self.is_egocentric is False and self.has_hands is True:
+            screen_metric = 'non-egocentric'
+        elif ego_run is not None:
+            screen_metric = str(ego_run.summary.get('viewpoint') or ego_run.status)
+        elif hand_run is not None:
+            screen_metric = str(hand_run.status)
+        else:
+            screen_metric = 'not queued'
+
+        # Stage 2: WiLoR 3D
+        wilor_run = latest.get('wilor_hands')
+        wilor_status = str(wilor_run.status) if wilor_run else 'idle'
+        wilor_metric = 'pending'
+        if wilor_run is not None:
+            det = wilor_run.summary.get('detected_frames')
+            proc = wilor_run.summary.get('processed_frames')
+            if det is not None and proc is not None:
+                wilor_metric = f'{det}/{proc} frames'
+            elif wilor_run.summary.get('hands_detected'):
+                wilor_metric = str(wilor_run.summary['hands_detected'])
+            else:
+                wilor_metric = str(wilor_run.status)
+
+        # Stage 3: SuperMimic RL
+        rl_run = latest.get('supermimic_policy')
+        rl_status = str(rl_run.status) if rl_run else 'idle'
+        rl_metric = 'optional'
+        if rl_run is not None:
+            tr = rl_run.summary.get('track_return')
+            err = rl_run.summary.get('tip_error_mm')
+            if tr is not None and err is not None:
+                rl_metric = f'{tr} · {err} mm'
+            elif tr is not None:
+                rl_metric = f'track {tr}'
+            else:
+                rl_metric = str(rl_run.status)
+
+        # Stage 4: PiZero VLA
+        vla_run = latest.get('vla_policy')
+        vla_status = str(vla_run.status) if vla_run else 'idle'
+        vla_metric = 'optional'
+        if vla_run is not None:
+            tr = vla_run.summary.get('vla_track_return')
+            err = vla_run.summary.get('vla_tip_error_mm')
+            loss = vla_run.summary.get('flow_loss')
+            if tr is not None:
+                tr_str = str(tr)
+                if err is not None and len(tr_str) <= 12:
+                    vla_metric = f'{tr_str} · {err}'
+                else:
+                    vla_metric = tr_str
+            elif loss is not None:
+                vla_metric = f'loss {loss}'
+            else:
+                vla_metric = str(vla_run.status)
+
+        return [
+            dict(
+                num = '01',
+                label = 'Screen',
+                short = 'Screen',
+                status = screen_status,
+                metric = screen_metric
+            ),
+            dict(
+                num = '02',
+                label = 'WiLoR 3D',
+                short = 'WiLoR',
+                status = wilor_status,
+                metric = wilor_metric
+            ),
+            dict(
+                num = '03',
+                label = 'SuperMimic RL',
+                short = 'RL',
+                status = rl_status,
+                metric = rl_metric
+            ),
+            dict(
+                num = '04',
+                label = 'PiZero VLA',
+                short = 'VLA',
+                status = vla_status,
+                metric = vla_metric
+            )
+        ]
+
 class ProcessingRun(models.Model):
     id = models.UUIDField(primary_key = True, default = uuid.uuid4, editable = False)
     video = models.ForeignKey(Video, on_delete = models.CASCADE, related_name = 'runs')
@@ -259,3 +372,7 @@ class TrainingJob(models.Model):
         if self.checkpoint_path:
             return default_storage.url(self.checkpoint_path)
         return self.artifact_urls.get('policy_pt')
+
+    @property
+    def vla_checkpoint_url(self) -> str | None:
+        return self.artifact_urls.get('vla_policy_pt')

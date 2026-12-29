@@ -1,6 +1,6 @@
 [project]
 name = "crowdego-hub"
-version = "0.1.0"
+version = "0.1.1"
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.1.1",
@@ -41,9 +41,11 @@ module = [
     "imageio.*",
     "memmap_replay_buffer.*",
     "mujoco.*",
+    "pi_zero_pytorch.*",
     "procrastinate.*",
     "supermimic_pytorch.*",
     "torch.*",
+    "torchdiffeq.*",
     "torch_einops_utils.*",
     "ultralytics.*",
     "x_mlps_pytorch.*",
@@ -67,6 +69,7 @@ ml = [
     "huggingface-hub>=0.27.0",
     "memmap-replay-buffer>=0.3.0",
     "mujoco>=3.2.0",
+    "pi-zero-pytorch>=0.6.9",
     "supermimic-pytorch>=0.5.2",
     "torch>=2.5.0",
     "torch-einops-utils>=0.2.10",

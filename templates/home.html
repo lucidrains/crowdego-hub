@@ -1,18 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Crowdego Hub — Egocentric Video Processing{% endblock %}
+{% block title %}Crowdego Hub — Egocentric Capture → RL → PiZero VLA{% endblock %}
 
 {% block content %}
-<div class="stack">
-  <section class="card">
-    <h1>Upload Egocentric Demonstration</h1>
-    <p class="muted">
-      Upload a video and fan out symbolic (FFmpeg, Nim kinematics) and neural
-      (supermimic WiLoR ViT-H 3D hand reconstruction) background processors over
-      Procrastinate.
-    </p>
+<div class="stack-lg">
+  <section class="card card-hero">
+    <div class="row-between" style="margin-bottom: 1rem;">
+      <div>
+        <span class="eyebrow">Phone · WiLoR 3D · SuperMimic RL · PiZero VLA</span>
+        <h1 style="margin-top: 0.22rem;">Upload Egocentric Demonstration</h1>
+      </div>
+      <span class="subtle mono">MP4 · MOV · WEBM · MKV</span>
+    </div>
 
     {% if upload_error %}
-      <div class="alert-error" role="alert">{{ upload_error }}</div>
+      <div class="alert-error" role="alert" style="margin-bottom: 1rem;">{{ upload_error }}</div>
     {% endif %}
 
     <form
@@ -20,52 +21,56 @@
       method="post"
       enctype="multipart/form-data"
       class="stack"
-      style="margin-top: 1rem;"
     >
       {% csrf_token %}
 
-      <div class="grid-2">
-        <div class="field">
-          <label for="id_file">Video file (.mp4, .mov, .webm, .mkv, .avi)</label>
-          <input
-            id="id_file"
-            name="file"
-            type="file"
-            accept=".mp4,.mov,.avi,.mkv,.webm,.m4v,video/*"
-            required
-          >
+      <div class="grid-hero">
+        <div class="stack-sm">
+          <label class="dropzone" id="upload-dropzone" for="id_file">
+            <input
+              id="id_file"
+              name="file"
+              type="file"
+              accept=".mp4,.mov,.avi,.mkv,.webm,.m4v,video/*"
+              required
+            >
+            <span class="dropzone-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </span>
+            <span class="dropzone-title" id="dropzone-title">Drop an egocentric clip or browse</span>
+            <span class="dropzone-sub" id="dropzone-sub">Auto-screens hands &amp; POV, reconstructs 3D MANO, and queues RL &rarr; VLA</span>
+          </label>
+
+          <div class="grid-2" style="gap: 0.7rem;">
+            <div class="field">
+              <label for="id_title">Clip title <span class="subtle">(optional)</span></label>
+              <input id="id_title" name="title" type="text" placeholder="e.g. Kitchen jar grasp">
+            </div>
+            <div class="field">
+              <label for="id_task_label">Task label <span class="subtle">(optional, for VLA)</span></label>
+              <input id="id_task_label" name="task_label" type="text" placeholder="e.g. kitchen-jar-grasp">
+            </div>
+          </div>
         </div>
-        <div class="grid-2" style="gap: 0.75rem;">
-          <div class="field">
-            <label for="id_title">Title (optional)</label>
-            <input id="id_title" name="title" type="text" placeholder="e.g. Fold towel take 3">
-          </div>
-          <div class="field">
-            <label for="id_task_label">Task label (optional)</label>
-            <input id="id_task_label" name="task_label" type="text" placeholder="e.g. fold-towel">
-          </div>
+
+        {{ processor_catalog|json_script:"processor-catalog" }}
+        <div id="vue-app" class="stack-sm">
+          <noscript>
+            <p class="muted">Enable JavaScript to configure pipeline presets and processor parameters; defaults will run automatically.</p>
+            <button type="submit" class="btn-lg">Upload &amp; Enqueue Pipeline</button>
+          </noscript>
         </div>
       </div>
 
-      {{ processor_catalog|json_script:"processor-catalog" }}
-      <div id="vue-app">
-        <noscript>
-          <p class="muted">Enable JavaScript to configure individual processor parameters; default processors will run automatically.</p>
-        </noscript>
-      </div>
-
-      <div class="row-between">
-        <span class="muted">
-          Workers route <span class="badge badge-neural">neural</span> jobs to the
-          <code>neural</code> queue and <span class="badge badge-symbolic">symbolic</span>
-          jobs to the <code>symbolic</code> queue.
-        </span>
-        <button type="submit">Upload &amp; Enqueue Pipeline</button>
-      </div>
+      <div id="vue-advanced-slot"></div>
     </form>
   </section>
 
-  <section class="card">
+  <section class="stack-sm">
     {% include "partials/video_list.html" %}
   </section>
 </div>

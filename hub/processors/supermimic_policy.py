@@ -184,7 +184,8 @@ class SuperMimicPolicyProcessor(VideoProcessor):
                     name = ctx.video.display_title,
                     video_path = ctx.video_path,
                     wilor_npz_path = npz_path,
-                    frame_stride = frame_stride
+                    frame_stride = frame_stride,
+                    task_label = ctx.video.task_label
                 )
             ],
             ctx.output_dir,

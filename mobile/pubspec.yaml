@@ -1,7 +1,7 @@
 name: crowdego_hub
 description: "Crowdego Hub mobile app for egocentric demonstrations."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.13.3
@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.3.0
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

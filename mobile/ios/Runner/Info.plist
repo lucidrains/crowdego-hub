@@ -26,6 +26,17 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Record egocentric hand demonstration videos for robot policy training.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record audio alongside egocentric hand demonstration videos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select existing hand demonstration videos to upload to Crowdego Hub.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

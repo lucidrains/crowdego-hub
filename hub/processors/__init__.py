@@ -25,6 +25,7 @@ def register_builtin_processors() -> None:
     from hub.processors.hand_kinematics import HandKinematicsProcessor
     from hub.processors.supermimic_policy import SuperMimicPolicyProcessor
     from hub.processors.video_metadata import VideoMetadataProcessor
+    from hub.processors.vla_policy import VLAPolicyProcessor
     from hub.processors.wilor_hands import WiLoRHandProcessor
 
     for processor in (
@@ -33,7 +34,8 @@ def register_builtin_processors() -> None:
         EgocentricClassifierProcessor(),
         WiLoRHandProcessor(),
         HandKinematicsProcessor(),
-        SuperMimicPolicyProcessor()
+        SuperMimicPolicyProcessor(),
+        VLAPolicyProcessor()
     ):
         register_processor(processor)
 

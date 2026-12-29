@@ -153,6 +153,12 @@ def latest_policy_run(runs: list[ProcessingRun]) -> ProcessingRun | None:
             return run
     return None
 
+def latest_vla_run(runs: list[ProcessingRun]) -> ProcessingRun | None:
+    for run in reversed(runs):
+        if run.processor == 'vla_policy' and run.status == RunStatus.SUCCEEDED:
+            return run
+    return None
+
 def serialize_hand_asset(asset: HandAsset) -> dict[str, Any]:
     return dict(
         id = str(asset.id),
@@ -187,6 +193,7 @@ def serialize_training_job(job: TrainingJob) -> dict[str, Any]:
         save_dir = job.save_dir,
         checkpoint_path = job.checkpoint_path,
         checkpoint_url = job.checkpoint_url,
+        vla_checkpoint_url = job.vla_checkpoint_url,
         exported_checkpoint_path = job.exported_checkpoint_path,
         summary = dict(job.summary or {}),
         artifacts = dict(job.artifacts or {}),
@@ -226,6 +233,7 @@ def filter_videos_qs(request: HttpRequest) -> tuple[Any, str]:
     return qs, active_filter
 
 def home_context(request: HttpRequest, *, error: str = '') -> dict[str, Any]:
+    ensure_builtin_hand_assets()
     qs, active_filter = filter_videos_qs(request)
     videos = list(qs[:20])
     has_active_runs = any(run.is_active for video in videos for run in video.runs.all())
@@ -234,6 +242,7 @@ def home_context(request: HttpRequest, *, error: str = '') -> dict[str, Any]:
         active_filter = active_filter,
         has_active_runs = has_active_runs,
         processor_catalog = processor_catalog(),
+        hand_assets = list(HandAsset.objects.all()),
         upload_error = error
     )
 
@@ -241,6 +250,7 @@ def render_video_runs_partial(request: HttpRequest, video_id: UUID) -> HttpRespo
     video = get_object_or_404(Video.objects.prefetch_related('runs'), pk = video_id)
     runs = list(video.runs.all())
     policy_run = latest_policy_run(runs)
+    vla_run = latest_vla_run(runs)
     return render(
         request,
         'partials/run_list.html',
@@ -251,6 +261,7 @@ def render_video_runs_partial(request: HttpRequest, video_id: UUID) -> HttpRespo
             overlay_url = latest_wilor_artifact(runs, 'overlay_mp4'),
             keypoints_url = latest_wilor_artifact(runs, 'keypoints_npz'),
             policy_run = policy_run,
+            vla_run = vla_run,
             oob_swap = request.headers.get('HX-Request') == 'true'
         )
     )
@@ -300,7 +311,9 @@ def video_upload(request: HttpRequest) -> HttpResponse:
             processor_slugs = parse_selected_processors(request) or None,
             params_by_processor = parse_params_json(
                 request.POST.get('params_json', '')
-            )
+            ),
+            preset = request.POST.get('preset', ''),
+            hand_asset = request.POST.get('hand_asset', '')
         )
     except UPLOAD_ERRORS as exc:
         return render(
@@ -315,6 +328,7 @@ def video_detail(request: HttpRequest, video_id: UUID) -> HttpResponse:
     video = get_object_or_404(Video.objects.prefetch_related('runs'), pk = video_id)
     runs = list(video.runs.all())
     policy_run = latest_policy_run(runs)
+    vla_run = latest_vla_run(runs)
     return render(
         request,
         'video_detail.html',
@@ -325,6 +339,7 @@ def video_detail(request: HttpRequest, video_id: UUID) -> HttpResponse:
             overlay_url = latest_wilor_artifact(runs, 'overlay_mp4'),
             keypoints_url = latest_wilor_artifact(runs, 'keypoints_npz'),
             policy_run = policy_run,
+            vla_run = vla_run,
             hand_assets = list(HandAsset.objects.all()),
             processors = list_processors()
         )
@@ -503,7 +518,14 @@ def training_hub(request: HttpRequest) -> HttpResponse:
             num_iterations = request.POST.get('num_iterations', 24),
             warmup_steps = request.POST.get('warmup_steps', 48),
             warmup_wm_updates = request.POST.get('warmup_wm_updates', 100),
-            render_eval_video = request.POST.get('render_eval_video', 'true')
+            render_eval_video = request.POST.get('render_eval_video', 'true'),
+            train_vla = request.POST.get('train_vla', 'false'),
+            vla_obs_source = request.POST.get('vla_obs_source', 'sim_render'),
+            vla_rollouts_per_clip = request.POST.get('vla_rollouts_per_clip', 6),
+            vla_dagger_rounds = request.POST.get('vla_dagger_rounds', 2),
+            vla_action_chunk_len = request.POST.get('vla_action_chunk_len', 4),
+            vla_train_steps = request.POST.get('vla_train_steps', 500),
+            vla_use_language = request.POST.get('vla_use_language', 'false')
         )
         job = enqueue_training_job(
             hand_asset_slug = request.POST.get('hand_asset', 'ruka_v2'),
@@ -570,7 +592,9 @@ def api_videos(request: HttpRequest) -> JsonResponse:
             title = request.POST.get('title', ''),
             task_label = request.POST.get('task_label', ''),
             processor_slugs = parse_selected_processors(request) or None,
-            params_by_processor = parse_params_json(params_raw)
+            params_by_processor = parse_params_json(params_raw),
+            preset = request.POST.get('preset', ''),
+            hand_asset = request.POST.get('hand_asset', '')
         )
     except UPLOAD_ERRORS as exc:
         return JsonResponse(dict(error = str(exc)), status = 400)

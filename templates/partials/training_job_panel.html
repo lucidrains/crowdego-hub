@@ -1,24 +1,31 @@
 <div
   id="training-job-panel"
-  class="stack"
+  class="stack-lg"
   {% if job.is_active %}
     hx-get="{% url 'training_job_partial' job_id=job.id %}"
     hx-trigger="every 2s"
     hx-swap="outerHTML"
   {% endif %}
 >
-  <section class="card">
+  <section class="card card-hero stack">
     <div class="row-between">
       <div class="row-gap">
-        <h2 style="margin: 0;">Status</h2>
-        <span class="badge badge-{{ job.status }}">{{ job.status }}</span>
+        <span class="badge badge-{{ job.status }}">
+          <span class="status-dot {{ job.status }}"></span>
+          {{ job.status }}
+        </span>
         {% if job.elapsed_seconds is not None %}
-          <span class="muted mono">{{ job.elapsed_seconds }}s</span>
+          <span class="subtle mono">{{ job.elapsed_seconds }}s elapsed</span>
         {% endif %}
       </div>
-      {% if job.checkpoint_url %}
-        <a class="btn btn-sm" href="{{ job.checkpoint_url }}" download>Download Trained Policy (.pt)</a>
-      {% endif %}
+      <div class="row-gap">
+        {% if job.checkpoint_url %}
+          <a class="btn btn-secondary btn-sm" href="{{ job.checkpoint_url }}" download>Download Trained Policy (.pt)</a>
+        {% endif %}
+        {% if job.vla_checkpoint_url %}
+          <a class="btn btn-sm" href="{{ job.vla_checkpoint_url }}" download>Download VLA Policy (.pt)</a>
+        {% endif %}
+      </div>
     </div>
 
     {% if job.exported_checkpoint_path %}
@@ -39,10 +46,10 @@
     {% endif %}
 
     {% if job.artifact_urls %}
-      <div class="row-gap" style="margin-top: 0.85rem;">
+      <div class="row-gap">
         {% for name, url in job.artifact_urls.items %}
-          <a class="btn btn-secondary btn-sm" href="{{ url }}" target="_blank" rel="noopener">
-            Artifact: {{ name }}
+          <a class="btn btn-secondary btn-sm mono" href="{{ url }}" target="_blank" rel="noopener">
+            {{ name }}
           </a>
         {% endfor %}
       </div>
@@ -53,23 +60,49 @@
     {% endif %}
   </section>
 
+  {% if job.artifact_urls.vla_eval_mp4 or job.artifact_urls.vla_loss_png %}
+    <section class="grid-2">
+      {% if job.artifact_urls.vla_eval_mp4 %}
+        <div class="card stack-sm">
+          <div>
+            <span class="eyebrow">PiZero VLA Closed-Loop Rollout</span>
+            <h2 style="margin-top: 0.14rem;">4-Panel Full Flow</h2>
+            <p class="subtle" style="margin: 0.15rem 0 0;">Video + WiLoR 3D | FK Retarget | SuperMimic RL Teacher | PiZero VLA Student</p>
+          </div>
+          <video class="player" controls preload="metadata" src="{{ job.artifact_urls.vla_eval_mp4 }}"></video>
+        </div>
+      {% endif %}
+      {% if job.artifact_urls.vla_loss_png %}
+        <div class="card stack-sm">
+          <div>
+            <span class="eyebrow">Flow Matching</span>
+            <h2 style="margin-top: 0.14rem;">PiZero VLA Loss</h2>
+          </div>
+          <img class="plot-img" src="{{ job.artifact_urls.vla_loss_png }}" alt="PiZero VLA flow matching loss">
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+
   {% if job.artifact_urls.eval_mp4 or job.artifact_urls.convergence_png %}
     <section class="grid-2">
       {% if job.artifact_urls.eval_mp4 %}
-        <div class="card">
-          <h2>3-Panel MuJoCo Eval Rollout</h2>
-          <p class="muted" style="margin-top: 0;">Video + WiLoR | Retargeted FK Reference | SuperMimic Policy</p>
+        <div class="card stack-sm">
+          <div>
+            <span class="eyebrow">SuperMimic RL Teacher</span>
+            <h2 style="margin-top: 0.14rem;">3-Panel MuJoCo Eval Rollout</h2>
+            <p class="subtle" style="margin: 0.15rem 0 0;">Video + WiLoR | Retargeted FK Reference | SuperMimic Policy</p>
+          </div>
           <video class="player" controls preload="metadata" src="{{ job.artifact_urls.eval_mp4 }}"></video>
         </div>
       {% endif %}
       {% if job.artifact_urls.convergence_png %}
-        <div class="card">
-          <h2>Training Convergence</h2>
-          <img
-            src="{{ job.artifact_urls.convergence_png }}"
-            alt="SuperMimic convergence curves"
-            style="width: 100%; border-radius: 10px; border: 1px solid var(--border);"
-          >
+        <div class="card stack-sm">
+          <div>
+            <span class="eyebrow">World-Model RL</span>
+            <h2 style="margin-top: 0.14rem;">Training Convergence</h2>
+          </div>
+          <img class="plot-img" src="{{ job.artifact_urls.convergence_png }}" alt="SuperMimic convergence curves">
         </div>
       {% endif %}
     </section>

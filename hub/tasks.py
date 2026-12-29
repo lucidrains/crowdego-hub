@@ -20,6 +20,7 @@ from hub.supermimic_trainer import (
     VideoClipSource,
     train_supermimic_policy,
 )
+from hub.vla_trainer import VLATrainConfig, train_vla_policy
 
 ALLOWED_VIDEO_UPDATE_FIELDS = frozenset({
     'duration_seconds',
@@ -290,7 +291,8 @@ def execute_training_job(job_id: str) -> dict[str, Any]:
                     name = video.display_title,
                     video_path = Path(video.file.path),
                     wilor_npz_path = npz_path,
-                    frame_stride = stride
+                    frame_stride = stride,
+                    task_label = video.task_label
                 )
             )
 
@@ -334,6 +336,33 @@ def execute_training_job(job_id: str) -> dict[str, Any]:
             export_dir = export_dir,
             run_tag = str(job.id)[:8]
         )
+
+        vla_result = None
+        if bool(params.get('train_vla', False)):
+            vla_cfg = VLATrainConfig(
+                device = device,
+                seed = int(params.get('seed', 42)),
+                obs_source = str(params.get('vla_obs_source', 'sim_render')),
+                rollouts_per_clip = int(params.get('vla_rollouts_per_clip', 6)),
+                dagger_rounds = int(params.get('vla_dagger_rounds', 2)),
+                action_chunk_len = int(params.get('vla_action_chunk_len', 4)),
+                num_train_steps = int(params.get('vla_train_steps', 500)),
+                image_size = int(params.get('vla_image_size', 64)),
+                use_language = bool(params.get('vla_use_language', False)),
+                render_eval_video = bool(params.get('render_eval_video', True))
+            )
+            vla_result = train_vla_policy(
+                spec,
+                result.checkpoint_path,
+                result.retargeted_npz_path,
+                output_dir / 'vla',
+                config = vla_cfg,
+                checkpoint_dir = checkpoint_dir,
+                export_dir = export_dir,
+                run_tag = str(job.id)[:8],
+                fallback_video_paths = [src.video_path for src in clip_sources],
+                fallback_task_labels = [src.task_label for src in clip_sources]
+            )
     except Exception as exc:
         tb = traceback.format_exc()
         with transaction.atomic():
@@ -358,6 +387,26 @@ def execute_training_job(job_id: str) -> dict[str, Any]:
     if exists(result.convergence_png_path) and result.convergence_png_path.exists():
         artifacts['convergence_png'] = rel(result.convergence_png_path)
 
+    merged_summary = dict(result.summary)
+    if exists(vla_result):
+        artifacts['vla_policy_pt'] = rel(vla_result.checkpoint_path)
+        artifacts['sim_rollouts_npz'] = rel(vla_result.rollouts_npz_path)
+        artifacts['vla_metrics_json'] = rel(vla_result.metrics_json_path)
+        if exists(vla_result.eval_video_path) and vla_result.eval_video_path.exists():
+            artifacts['vla_eval_mp4'] = rel(vla_result.eval_video_path)
+        if exists(vla_result.loss_png_path) and vla_result.loss_png_path.exists():
+            artifacts['vla_loss_png'] = rel(vla_result.loss_png_path)
+        merged_summary['vla_model'] = vla_result.summary.get('model', 'PiZero VLA')
+        merged_summary['vla_flow_loss'] = vla_result.summary.get('flow_loss', '')
+        merged_summary['vla_action_mae'] = vla_result.summary.get('eval_action_mae')
+        if 'vla_track_return' in vla_result.summary:
+            merged_summary['vla_track_return'] = vla_result.summary['vla_track_return']
+        if 'vla_tip_error_mm' in vla_result.summary:
+            merged_summary['vla_tip_error_mm'] = vla_result.summary['vla_tip_error_mm']
+        merged_summary['vla_saved_pt_path'] = vla_result.summary.get(
+            'saved_pt_path', ''
+        )
+
     exported_str = str(default(result.exported_checkpoint_path, result.checkpoint_path))
 
     with transaction.atomic():
@@ -365,7 +414,7 @@ def execute_training_job(job_id: str) -> dict[str, Any]:
         completed.status = RunStatus.SUCCEEDED
         completed.checkpoint_path = ckpt_rel
         completed.exported_checkpoint_path = exported_str
-        completed.summary = result.summary
+        completed.summary = merged_summary
         completed.artifacts = artifacts
         completed.finished_at = timezone.now()
         completed.save(
@@ -379,4 +428,4 @@ def execute_training_job(job_id: str) -> dict[str, Any]:
             ]
         )
 
-    return result.summary
+    return merged_summary

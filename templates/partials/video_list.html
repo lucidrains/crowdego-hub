@@ -1,44 +1,48 @@
 <div
   id="video-list"
+  class="stack"
   {% if has_active_runs %}
     hx-get="{% url 'video_list_partial' %}?filter={{ active_filter|default:'all' }}"
     hx-trigger="every 3s"
     hx-swap="outerHTML"
   {% endif %}
 >
-  <div class="row-between" style="margin-bottom: 0.85rem;">
-    <h2 style="margin: 0;">Recent Demonstrations</h2>
+  <div class="row-between">
     <div class="row-gap">
+      <h2>Demonstrations</h2>
+      <span class="badge badge-idle mono">{{ videos|length }}</span>
+    </div>
+    <div class="segmented" role="tablist" aria-label="Filter demonstrations">
       <a
-        class="btn btn-sm {% if active_filter != 'all' %}btn-secondary{% endif %}"
+        class="seg-btn {% if active_filter == 'all' %}active{% endif %}"
         href="{% url 'home' %}?filter=all"
         hx-get="{% url 'video_list_partial' %}?filter=all"
         hx-target="#video-list"
         hx-swap="outerHTML"
       >All</a>
       <a
-        class="btn btn-sm {% if active_filter != 'has_hands' %}btn-secondary{% endif %}"
+        class="seg-btn {% if active_filter == 'has_hands' %}active{% endif %}"
         href="{% url 'home' %}?filter=has_hands"
         hx-get="{% url 'video_list_partial' %}?filter=has_hands"
         hx-target="#video-list"
         hx-swap="outerHTML"
       >Has Hands</a>
       <a
-        class="btn btn-sm {% if active_filter != 'egocentric' %}btn-secondary{% endif %}"
+        class="seg-btn {% if active_filter == 'egocentric' %}active{% endif %}"
         href="{% url 'home' %}?filter=egocentric"
         hx-get="{% url 'video_list_partial' %}?filter=egocentric"
         hx-target="#video-list"
         hx-swap="outerHTML"
       >Egocentric</a>
       <a
-        class="btn btn-sm {% if active_filter != 'non_egocentric' %}btn-secondary{% endif %}"
+        class="seg-btn {% if active_filter == 'non_egocentric' %}active{% endif %}"
         href="{% url 'home' %}?filter=non_egocentric"
         hx-get="{% url 'video_list_partial' %}?filter=non_egocentric"
         hx-target="#video-list"
         hx-swap="outerHTML"
-      >Non-Egocentric</a>
+      >Non-Ego</a>
       <a
-        class="btn btn-sm {% if active_filter != 'no_hands' %}btn-secondary{% endif %}"
+        class="seg-btn {% if active_filter == 'no_hands' %}active{% endif %}"
         href="{% url 'home' %}?filter=no_hands"
         hx-get="{% url 'video_list_partial' %}?filter=no_hands"
         hx-target="#video-list"
@@ -51,47 +55,61 @@
     <div class="video-grid">
       {% for video in videos %}
         <article class="video-card">
-          <a href="{% url 'video_detail' video_id=video.id %}">
+          <a class="video-thumb-wrap" href="{% url 'video_detail' video_id=video.id %}">
             {% if video.thumbnail %}
               <img class="video-thumb" src="{{ video.thumbnail.url }}" alt="{{ video.display_title }}">
             {% else %}
-              <div class="video-thumb">No thumbnail yet</div>
+              <div class="video-thumb">No preview yet</div>
+            {% endif %}
+            <div class="thumb-overlay-top">
+              {% if video.is_egocentric is True %}
+                <span class="glass-chip">
+                  <span class="status-dot succeeded"></span>
+                  Ego{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}
+                </span>
+              {% elif video.has_hands is False %}
+                <span class="glass-chip">
+                  <span class="status-dot failed"></span>
+                  No hands
+                </span>
+              {% elif video.is_egocentric is False and video.has_hands is True %}
+                <span class="glass-chip">
+                  <span class="status-dot queued"></span>
+                  Non-ego
+                </span>
+              {% else %}
+                <span></span>
+              {% endif %}
+              {% if video.task_label %}
+                <span class="glass-chip">{{ video.task_label }}</span>
+              {% endif %}
+            </div>
+            {% if video.duration_seconds or video.fps %}
+              <div class="thumb-overlay-bot">
+                <span class="glass-chip">
+                  {% if video.duration_seconds %}{{ video.duration_seconds|floatformat:1 }}s{% endif %}
+                  {% if video.fps %} · {{ video.fps|floatformat:0 }} fps{% endif %}
+                </span>
+              </div>
             {% endif %}
           </a>
+
           <div class="video-card-body">
-            <div class="row-between">
-              <a href="{% url 'video_detail' video_id=video.id %}">
-                <strong>{{ video.display_title }}</strong>
+            <div>
+              <a class="video-card-title" href="{% url 'video_detail' video_id=video.id %}">
+                {{ video.display_title }}
               </a>
-              {% if video.task_label %}
-                <span class="badge badge-skipped">{{ video.task_label }}</span>
-              {% endif %}
+              <div class="subtle mono" style="margin-top: 0.16rem;">
+                {% if video.resolution_label %}{{ video.resolution_label }} · {% endif %}{{ video.original_filename }}
+              </div>
             </div>
-            <div class="run-pills">
-              {% if video.has_hands is True %}
-                <span class="badge badge-succeeded">hands</span>
-              {% elif video.has_hands is False %}
-                <span class="badge badge-failed">no hands</span>
-              {% endif %}
-              {% if video.is_egocentric is True %}
-                <span class="badge badge-symbolic">egocentric{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}</span>
-              {% elif video.is_egocentric is False and video.has_hands is True %}
-                <span class="badge badge-queued">non-egocentric{% if video.egocentric_score is not None %} {{ video.egocentric_score|floatformat:2 }}{% endif %}</span>
-              {% endif %}
-            </div>
-            <div class="muted mono">
-              {% if video.resolution_label %}{{ video.resolution_label }}{% endif %}
-              {% if video.fps %} · {{ video.fps|floatformat:1 }} fps{% endif %}
-              {% if video.duration_seconds %} · {{ video.duration_seconds|floatformat:1 }}s{% endif %}
-              {% if not video.resolution_label %}{{ video.original_filename }}{% endif %}
-            </div>
-            <div class="run-pills">
-              {% for run in video.runs.all %}
-                <span class="badge badge-{{ run.status }}" title="{{ run.kind }} · queue={{ run.queue }}">
-                  {{ run.processor }}: {{ run.status }}
+
+            <div class="stage-strip" aria-label="Pipeline progress">
+              {% for stage in video.pipeline_stages %}
+                <span class="stage-pill {{ stage.status }}" title="{{ stage.label }}: {{ stage.metric }}">
+                  <span class="status-dot {{ stage.status }}"></span>
+                  {{ stage.short }}
                 </span>
-              {% empty %}
-                <span class="muted">No runs queued</span>
               {% endfor %}
             </div>
           </div>
@@ -99,6 +117,8 @@
       {% endfor %}
     </div>
   {% else %}
-    <p class="muted">No videos match this filter yet.</p>
+    <div class="card" style="text-align: center; padding: 2.5rem 1.25rem;">
+      <p class="muted" style="margin: 0;">No demonstrations match this filter yet. Drop a clip above or record from the Flutter mobile app.</p>
+    </div>
   {% endif %}
 </div>
